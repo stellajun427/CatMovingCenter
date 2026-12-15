@@ -33,30 +33,39 @@ class DragGhost {
   final int? hiddenId;
 }
 
-/// Paints the whole scene: sky, house, furniture, cat and drag preview.
-class WorldPainter extends CustomPainter {
-  WorldPainter({
-    required this.geometry,
-    required this.room,
-    required this.cat,
-    required this.time,
-    required this.editMode,
-    this.selectedId,
-    this.ghost,
-    this.horizon = 0.62,
-  });
+/// Everything the scene painter needs. The home screen updates it in place,
+/// so the scene can repaint every frame without rebuilding any widgets.
+class WorldScene {
+  WorldScene({required this.room, required this.cat});
 
-  final HouseGeometry geometry;
   final Room room;
   final Cat cat;
-  final double time;
-  final bool editMode;
-  final int? selectedId;
-  final DragGhost? ghost;
-  final double horizon;
+  HouseGeometry? geometry;
+  double time = 0;
+  bool editMode = false;
+  int? selectedId;
+  DragGhost? ghost;
+  double horizon = 0.62;
+}
+
+/// Paints the whole scene: sky, house, furniture, cat and drag preview.
+class WorldPainter extends CustomPainter {
+  WorldPainter(this.scene, {super.repaint});
+
+  final WorldScene scene;
+
+  HouseGeometry get geometry => scene.geometry!;
+  Room get room => scene.room;
+  Cat get cat => scene.cat;
+  double get time => scene.time;
+  bool get editMode => scene.editMode;
+  int? get selectedId => scene.selectedId;
+  DragGhost? get ghost => scene.ghost;
+  double get horizon => scene.horizon;
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (scene.geometry == null) return;
     final g = geometry;
     SceneryArt.draw(canvas, size, time, horizon: horizon);
     HouseArt.drawBack(canvas, g, time, showGrid: editMode);

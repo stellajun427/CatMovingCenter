@@ -19,7 +19,10 @@ class FurniturePanel extends StatelessWidget {
     required this.onDragEnd,
   });
 
-  static const height = 232.0;
+  static const height = 254.0;
+
+  /// How far the panel tucks under the nav bar. The content keeps clear of it.
+  static const navOverlap = 26.0;
 
   final Room room;
   final void Function(FurnitureSpec spec) onTapItem;
@@ -32,7 +35,7 @@ class FurniturePanel extends StatelessWidget {
     return Container(
       height: height,
       margin: const EdgeInsets.symmetric(horizontal: 8),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 18),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 18 + navOverlap),
       decoration: BoxDecoration(
         color: Palette.panel,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),

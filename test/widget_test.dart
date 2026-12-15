@@ -98,5 +98,41 @@ void main() {
     await tester.pump(const Duration(milliseconds: 16));
     expect(state.cat.isHeld as bool, isFalse);
   });
-}
 
+  testWidgets('back button closes the furniture panel first', (tester) async {
+    await openHome(tester);
+    await tester.tap(find.byKey(const ValueKey('nav-furniture')));
+    await tester.pumpAndSettle();
+    expect(find.text('닫기'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('닫기'), findsNothing);
+    expect(find.byType(HomeScreen), findsOneWidget);
+  });
+
+  // Phones from small to very tall: nothing overflows, with the panel open.
+  for (final (w, h, dpr) in const [
+    (720.0, 1280.0, 2.0), // 360 x 640 dp
+    (640.0, 1136.0, 2.0), // 320 x 568 dp, narrow
+    (1440.0, 3200.0, 3.5), // tall flagship
+    (1600.0, 2560.0, 2.0), // 800 x 1280 dp, tablet-ish
+  ]) {
+    testWidgets('lays out on ${w ~/ dpr}x${h ~/ dpr} dp', (tester) async {
+      tester.view.physicalSize = Size(w, h);
+      tester.view.devicePixelRatio = dpr;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(const CatMovingApp(animate: false));
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byKey(const ValueKey('title-tap')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byKey(const ValueKey('nav-furniture')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byKey(const ValueKey('card-sofa')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('×1'), findsNWidgets(3));
+    });
+  }
+}

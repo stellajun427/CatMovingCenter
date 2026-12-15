@@ -35,6 +35,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   Duration _last = Duration.zero;
   double _time = 0;
 
+  /// Ticks every frame so only the scene repaints (no widget rebuild).
+  final ValueNotifier<int> _frame = ValueNotifier(0);
+  late final WorldScene _scene = WorldScene(room: room, cat: cat);
+
   late final AnimationController _panel = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 260),
@@ -70,6 +74,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   void dispose() {
     _ticker?.dispose();
     _panel.dispose();
+    _frame.dispose();
     super.dispose();
   }
 
@@ -79,11 +84,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _time += dt;
     final g = _geo;
     if (g != null) cat.update(dt, g, room);
+    _scene.time = _time;
     if (_toastTime > 0) {
       _toastTime -= dt;
-      if (_toastTime <= 0) _toast = null;
+      if (_toastTime <= 0) setState(() => _toast = null);
     }
-    setState(() {});
+    _frame.value++;
   }
 
   void _showToast(String text) {
@@ -134,7 +140,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   double get _panelTop =>
-      _worldSize.height - (_navHeight - 26) - FurniturePanel.height * _panel.value;
+      _worldSize.height -
+      (_navHeight - FurniturePanel.navOverlap) -
+      FurniturePanel.height * Curves.easeOut.transform(_panel.value);
 
   double get _navHeight =>
       BottomNav.height + MediaQuery.paddingOf(context).bottom;
@@ -255,6 +263,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   // ---------------------------------------------- dragging from the panel
 
   void _panelDragStartImpl(FurnitureSpec spec, Offset global) {
+    if (_drag != _Drag.none) return; // e.g. the cat is already held
     _drag = _Drag.add;
     _dragSpec = spec;
     _selectedId = null;
@@ -339,13 +348,29 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final padding = MediaQuery.paddingOf(context);
+    // The Android back button closes the furniture panel before anything else.
+    return PopScope(
+      canPop: !_panelOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _panelOpen) _toggleFurniture();
+      },
+      child: _buildScaffold(context, padding),
+    );
+  }
+
+  bool get _panelOpen =>
+      _panel.status == AnimationStatus.forward ||
+      _panel.status == AnimationStatus.completed;
+
+  Widget _buildScaffold(BuildContext context, EdgeInsets padding) {
     return Scaffold(
       backgroundColor: Palette.skyBottom,
       body: LayoutBuilder(builder: (context, constraints) {
         final size = constraints.biggest;
         _worldSize = size;
         final navH = BottomNav.height + padding.bottom;
-        final panelH = FurniturePanel.height * Curves.easeOut.transform(_panel.value);
+        final panelH = (FurniturePanel.height - FurniturePanel.navOverlap) *
+            Curves.easeOut.transform(_panel.value);
         final area = Rect.fromLTRB(
           0,
           padding.top + 58,
@@ -356,6 +381,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         if (_geo == null) cat.update(0, g, room); // place the cat before the first paint
         _geo = g;
         final horizon = ((g.body.bottom - g.body.height * 0.35) / size.height).clamp(0.3, 0.9);
+
+        _scene
+          ..geometry = g
+          ..time = _time
+          ..editMode = _editMode
+          ..selectedId = _selectedId
+          ..ghost = _ghost
+          ..horizon = horizon;
 
         final selected = _editMode && _drag == _Drag.none
             ? room.placed.where((p) => p.id == _selectedId).firstOrNull
@@ -377,16 +410,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 onLongPressMoveUpdate: _onLongPressMove,
                 onLongPressEnd: (_) => _onPanEnd(),
                 child: CustomPaint(
-                  painter: WorldPainter(
-                    geometry: g,
-                    room: room,
-                    cat: cat,
-                    time: _time,
-                    editMode: _editMode,
-                    selectedId: _selectedId,
-                    ghost: _ghost,
-                    horizon: horizon,
-                  ),
+                  painter: WorldPainter(_scene, repaint: _frame),
                 ),
               ),
             ),
@@ -432,7 +456,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             Positioned(
               left: 0,
               right: 0,
-              bottom: navH - 26 - FurniturePanel.height * (1 - Curves.easeOut.transform(_panel.value)),
+              bottom: navH - FurniturePanel.navOverlap - FurniturePanel.height * (1 - Curves.easeOut.transform(_panel.value)),
               child: IgnorePointer(
                 ignoring: _panel.value < 0.9,
                 child: Padding(
