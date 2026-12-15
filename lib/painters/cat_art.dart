@@ -40,10 +40,12 @@ class CatArt {
 
     switch (pose) {
       case CatPose.held:
-        _shadowless(() => _held(canvas, face, time, swing, false));
+        canvas.scale(1.12);
+        _held(canvas, face, time, swing, false);
         break;
       case CatPose.fall:
         canvas.translate(0, -95);
+        canvas.scale(1.12);
         _held(canvas, face, time, swing, true);
         break;
       case CatPose.sleep:
@@ -93,8 +95,6 @@ class CatArt {
     _head(canvas, Offset.zero, 27, face, 0);
     canvas.restore();
   }
-
-  static void _shadowless(VoidCallback f) => f();
 
   static void _ground(Canvas canvas) {
     _fill.color = const Color(0x22000000);
