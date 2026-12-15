@@ -47,6 +47,7 @@ class Cat {
   /// Position on the floor in grid units (used whenever the cat is on the floor).
   Offset pos = const Offset(3.5, 3.4);
   Offset _target = const Offset(3.5, 3.4);
+  final List<Offset> _path = [];
   double facing = 1; // 1 = right, -1 = left
 
   PlacedFurniture? perch;
@@ -192,6 +193,7 @@ class Cat {
   }
 
   void pickUp(Offset finger) {
+    _path.clear();
     perch = null;
     _perchCell = null;
     _approachItem = null;
@@ -425,11 +427,17 @@ class Cat {
 
   void _walk(double dt, HouseGeometry g) {
     final from = g.floorToScreen(pos);
-    final to = g.floorToScreen(_target);
+    final waypoint = _path.isNotEmpty ? _path.first : _target;
+    final to = g.floorToScreen(waypoint);
     final delta = to - from;
     final dist = delta.distance;
     final speed = g.catSize * 0.85;
     if (delta.dx.abs() > 1) facing = delta.dx > 0 ? 1 : -1;
+    if (dist <= speed * dt && _path.isNotEmpty) {
+      pos = waypoint;
+      _path.removeAt(0);
+      return;
+    }
     if (dist <= speed * dt) {
       pos = _target;
       if (mode == CatMode.approach && _approachItem != null) {
@@ -457,23 +465,76 @@ class Cat {
         (item.cell.x + item.spec.cols / 2).clamp(0.35, Room.cols - 0.35),
         (item.depth + 0.35).clamp(0.25, Room.rows - 0.2),
       );
-      _setMode(CatMode.approach);
-      return;
+      if (_planPath(room)) {
+        _setMode(CatMode.approach);
+        return;
+      }
+      _approachItem = null;
     }
     if (roll < 0.42) {
       say('하암~', 1.2);
       _setMode(CatMode.rest, _rand(5, 9));
       return;
     }
-    // Wander to a free spot on the floor.
+    // Wander to a free spot on the floor that can be reached.
     for (var i = 0; i < 12; i++) {
       final x = _rand(0.5, Room.cols - 0.5);
       final y = _rand(0.4, Room.rows - 0.3);
-      if (!room.cellBlocked(x.floor(), y.floor())) {
-        _target = Offset(x, y);
-        break;
+      if (room.cellBlocked(x.floor(), y.floor())) continue;
+      _target = Offset(x, y);
+      if (_planPath(room)) {
+        _setMode(CatMode.walk);
+        return;
       }
     }
-    _setMode(CatMode.walk);
+    _setMode(CatMode.idle, _rand(1.0, 2.0));
+  }
+
+  /// Plans a route around solid furniture to [_target] through free cells
+  /// (breadth-first search on the floor grid). Returns false if unreachable.
+  bool _planPath(Room room) {
+    _path.clear();
+    final start = (
+      pos.dx.floor().clamp(0, Room.cols - 1),
+      pos.dy.floor().clamp(0, Room.rows - 1)
+    );
+    final goal = (
+      _target.dx.floor().clamp(0, Room.cols - 1),
+      _target.dy.floor().clamp(0, Room.rows - 1)
+    );
+    if (room.cellBlocked(goal.$1, goal.$2)) return false;
+    final prev = <(int, int), (int, int)>{};
+    final queue = <(int, int)>[start];
+    final seen = <(int, int)>{start};
+    var found = start == goal;
+    while (queue.isNotEmpty && !found) {
+      final c = queue.removeAt(0);
+      for (final d in const [(1, 0), (-1, 0), (0, 1), (0, -1)]) {
+        final n = (c.$1 + d.$1, c.$2 + d.$2);
+        if (n.$1 < 0 || n.$2 < 0 || n.$1 >= Room.cols || n.$2 >= Room.rows) continue;
+        if (seen.contains(n) || room.cellBlocked(n.$1, n.$2)) continue;
+        seen.add(n);
+        prev[n] = c;
+        if (n == goal) {
+          found = true;
+          break;
+        }
+        queue.add(n);
+      }
+    }
+    if (!found) return false;
+    final cells = <(int, int)>[];
+    var c = goal;
+    while (c != start) {
+      cells.add(c);
+      c = prev[c]!;
+    }
+    // Waypoints are cell centres, skipping the goal cell (we walk to the
+    // exact target instead).
+    for (final cell in cells.reversed) {
+      if (cell == goal) break;
+      _path.add(Offset(cell.$1 + 0.5, cell.$2 + 0.55));
+    }
+    return true;
   }
 }

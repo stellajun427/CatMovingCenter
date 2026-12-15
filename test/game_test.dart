@@ -54,6 +54,25 @@ void main() {
       }
     });
 
+    test('walks around solid furniture instead of through it', () {
+      final room = Room();
+      // A wall of furniture across the middle, leaving the right side open.
+      room.place(FurnitureKind.sofa, const Point(0, 2));
+      room.place(FurnitureKind.bookshelf, const Point(3, 2));
+      room.place(FurnitureKind.catTower, const Point(5, 2));
+      final cat = Cat(random: math.Random(4));
+      var blockedFrames = 0;
+      for (var i = 0; i < 6000; i++) {
+        cat.update(1 / 60, geo, room);
+        if ((cat.mode == CatMode.walk || cat.mode == CatMode.approach) &&
+            room.cellBlocked(cat.pos.dx.floor(), cat.pos.dy.floor())) {
+          blockedFrames++;
+        }
+      }
+      // Corners may be clipped a little, but the cat should not cut through.
+      expect(blockedFrames, lessThan(120));
+    });
+
     test('can be picked up, carried and dropped on the floor', () {
       final room = Room();
       final cat = Cat(random: math.Random(2));
