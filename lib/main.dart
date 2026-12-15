@@ -1,37 +1,35 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'app/palette.dart';
+import 'screens/title_screen.dart';
+
 void main() {
-  runApp(const MyApp());
+  WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.dark,
+  ));
+  runApp(const CatMovingApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class CatMovingApp extends StatelessWidget {
+  const CatMovingApp({super.key, this.animate = true});
+
+  /// Tests can turn off frame tickers so pumpAndSettle can finish.
+  final bool animate;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Hello World',
+      title: '고양이 이삿짐센터',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+        colorScheme: ColorScheme.fromSeed(seedColor: Palette.yellow),
+        scaffoldBackgroundColor: Palette.skyBottom,
       ),
-      home: const HomePage(),
-    );
-  }
-}
-
-class HomePage extends StatelessWidget {
-  const HomePage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Hello World')),
-      body: const Center(
-        child: Text(
-          'Hello World',
-          style: TextStyle(fontSize: 32),
-        ),
-      ),
+      home: TitleScreen(animate: animate),
     );
   }
 }
