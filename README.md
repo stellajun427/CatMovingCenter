@@ -1,17 +1,22 @@
-# CatMovingCenter
+# 고양이 이삿짐센터 (Cat Moving Center)
 
-A new Flutter project.
+Flutter로 만드는 아늑한 고양이 게임입니다.
 
-## Getting Started
+## 지금 있는 것
+- 타이틀 화면: 화면을 터치하면 시작
+- 메인 화면: 가운데 인형집 안을 고양이가 돌아다니고, 가구 위에 올라가거나 방석에서 잠을 잡니다
+- 고양이를 꾹 잡고 끌면 들어 올려서 원하는 곳에 내려놓을 수 있어요 (가구 위에 놓으면 그 위에 앉아요). 톡 치면 좋아해요
+- 가구 탭: 샘플 가구 6종을 끌어서 집에 놓고, 놓은 가구를 끌어서 옮기거나 패널로 끌어 내려 보관
+- 하단 바: 가구 25% · 이사 시작! 50% · 상점 25% (이사 시작!과 상점은 준비 중 화면)
 
-This project is a starting point for a Flutter application.
+아트 방향은 [docs/ART_CONCEPT.md](docs/ART_CONCEPT.md)에 있습니다.
 
-A few resources to get you started if this is your first Flutter project:
+## 빌드
+GitHub Actions(`.github/workflows/build-apk.yml`)가 푸시할 때마다 테스트를 돌리고 release APK를 결과물로 올립니다.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```
+flutter pub get
+flutter analyze
+flutter test
+flutter build apk --release
+```

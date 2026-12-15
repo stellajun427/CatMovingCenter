@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
-        android:label="CatMovingCenter"
+        android:label="고양이 이삿짐센터"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
