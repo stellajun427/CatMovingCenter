@@ -105,6 +105,22 @@ class WorldPainter extends CustomPainter {
 
     if (ghost != null) _drawGhost(canvas, ghost!);
 
+    if (cat.isHeld) {
+      // Show where the cat will land.
+      final (spot, point) = cat.landingFor(g, room);
+      final w = g.catSize * (spot != null ? 0.9 : 0.75);
+      canvas.drawOval(
+          Rect.fromCenter(center: point, width: w, height: w * 0.28),
+          Paint()..color = const Color(0x33000000));
+      if (spot != null) {
+        canvas.drawOval(
+            Rect.fromCenter(center: point, width: w * 1.15, height: w * 0.38),
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2.5
+              ..color = Colors.white.withValues(alpha: 0.9));
+      }
+    }
     if (catFree) _drawCat(canvas);
     _drawParticles(canvas);
     _drawBubble(canvas);

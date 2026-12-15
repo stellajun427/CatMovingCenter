@@ -154,10 +154,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     }
   }
 
-  void _onPanStartImpl(DragStartDetails d) {
+  void _onPanStartImpl(DragStartDetails d) => _beginDrag(d.localPosition);
+
+  void _beginDrag(Offset p) {
     final g = _geo;
-    if (g == null) return;
-    final p = d.localPosition;
+    if (g == null || _drag != _Drag.none) return;
     _finger = p;
     if (cat.hitTest(p, g)) {
       _drag = _Drag.cat;
@@ -180,8 +181,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     }
   }
 
-  void _onPanUpdateImpl(DragUpdateDetails d) {
-    _finger = d.localPosition;
+  void _onPanUpdateImpl(DragUpdateDetails d) => _moveDrag(d.localPosition);
+
+  void _moveDrag(Offset p) {
+    _finger = p;
     switch (_drag) {
       case _Drag.cat:
         cat.dragTo(_finger);
@@ -318,6 +321,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   void _onPanStart(DragStartDetails d) => setState(() => _onPanStartImpl(d));
   void _onPanUpdate(DragUpdateDetails d) => setState(() => _onPanUpdateImpl(d));
   void _onPanEnd() => setState(_onPanEndImpl);
+  // Pressing and holding also lifts the cat (or furniture in the 가구 tab).
+  void _onLongPressStart(LongPressStartDetails d) =>
+      setState(() => _beginDrag(d.localPosition));
+  void _onLongPressMove(LongPressMoveUpdateDetails d) =>
+      setState(() => _moveDrag(d.localPosition));
   void _panelDragStart(FurnitureSpec s, Offset g) =>
       setState(() => _panelDragStartImpl(s, g));
   void _panelDragUpdate(FurnitureSpec s, Offset g) =>
@@ -345,6 +353,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           size.height - navH - panelH - 10,
         );
         final g = HouseGeometry.fit(area);
+        if (_geo == null) cat.update(0, g, room); // place the cat before the first paint
         _geo = g;
         final horizon = ((g.body.bottom - g.body.height * 0.35) / size.height).clamp(0.3, 0.9);
 
@@ -364,6 +373,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 onPanUpdate: _onPanUpdate,
                 onPanEnd: (_) => _onPanEnd(),
                 onPanCancel: _onPanEnd,
+                onLongPressStart: _onLongPressStart,
+                onLongPressMoveUpdate: _onLongPressMove,
+                onLongPressEnd: (_) => _onPanEnd(),
                 child: CustomPaint(
                   painter: WorldPainter(
                     geometry: g,

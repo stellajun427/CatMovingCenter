@@ -212,12 +212,10 @@ class Cat {
     heldAt = finger;
   }
 
-  void drop(HouseGeometry g, Room room) {
-    if (mode != CatMode.held) return;
+  /// Where a held cat would land if let go now: the furniture it would sit
+  /// on (if any) and the screen point under its feet.
+  (PlacedFurniture?, Offset) landingFor(HouseGeometry g, Room room) {
     final feet = heldAt + Offset(0, g.catSize * 0.95);
-    _from = feet;
-
-    // Dropped close to a spot the cat can sit on? Land there.
     PlacedFurniture? best;
     var bestDist = g.catSize * 0.75;
     for (final item in room.catSpots) {
@@ -227,19 +225,27 @@ class Cat {
         best = item;
       }
     }
+    if (best != null) return (best, g.catSpotOf(best));
+    final gp = _clampFloor(g.screenToFloor(feet));
+    return (null, g.floorToScreen(gp));
+  }
+
+  static Offset _clampFloor(Offset gp) => Offset(
+      gp.dx.clamp(0.35, Room.cols - 0.35), gp.dy.clamp(0.25, Room.rows - 0.2));
+
+  void drop(HouseGeometry g, Room room) {
+    if (mode != CatMode.held) return;
+    _from = heldAt + Offset(0, g.catSize * 0.95);
+    final (best, point) = landingFor(g, room);
+    _to = point;
     if (best != null) {
       perch = best;
       _perchCell = best.cell;
       _landOnFloor = false;
-      _to = g.catSpotOf(best);
       pos = Offset(best.cell.x + best.spec.cols / 2, best.depth);
     } else {
-      var gp = g.screenToFloor(feet);
-      gp = Offset(gp.dx.clamp(0.35, Room.cols - 0.35),
-          gp.dy.clamp(0.25, Room.rows - 0.2));
-      pos = gp;
+      pos = g.screenToFloor(point);
       _landOnFloor = true;
-      _to = g.floorToScreen(gp);
     }
     final dy = _to.dy - _from.dy;
     final gravity = g.catSize * 16;

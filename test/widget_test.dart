@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:cat_moving_center/game/furniture.dart';
 import 'package:cat_moving_center/main.dart';
+import 'package:cat_moving_center/screens/home_screen.dart';
 
 void main() {
   Future<void> openHome(WidgetTester tester) async {
@@ -67,4 +68,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('이사 트럭'), findsOneWidget);
   });
+
+  testWidgets('dragging the cat lifts it and letting go drops it',
+      (tester) async {
+    await openHome(tester);
+    final state = tester.state(find.byType(HomeScreen)) as dynamic;
+    // Let the cat settle into place for a frame.
+    await tester.pump(const Duration(milliseconds: 16));
+    final Offset anchor = state.cat.anchor as Offset;
+    final g = await tester.startGesture(anchor - const Offset(0, 25));
+    await tester.pump(const Duration(milliseconds: 16));
+    await g.moveBy(const Offset(30, -40));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(state.cat.isHeld as bool, isTrue);
+    await g.up();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(state.cat.isHeld as bool, isFalse);
+  });
+
+  testWidgets('holding a long press on the cat lifts it', (tester) async {
+    await openHome(tester);
+    final state = tester.state(find.byType(HomeScreen)) as dynamic;
+    await tester.pump(const Duration(milliseconds: 16));
+    final Offset anchor = state.cat.anchor as Offset;
+    final g = await tester.startGesture(anchor - const Offset(0, 25));
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(state.cat.isHeld as bool, isTrue);
+    await g.up();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(state.cat.isHeld as bool, isFalse);
+  });
 }
+
