@@ -95,6 +95,22 @@ void main() {
       expect(cat.pos.dx, closeTo(1, 0.6));
     });
 
+    test('springs a little when picked up, then settles at full size', () {
+      final room = Room();
+      final cat = Cat(random: math.Random(4));
+      cat.update(1 / 60, geo, room);
+      expect(cat.grabScale, 1);
+      cat.pickUp(cat.anchor);
+      expect(cat.grabScale, lessThan(1));
+      var peak = 0.0;
+      for (var i = 0; i < 30; i++) {
+        cat.update(1 / 60, geo, room);
+        peak = math.max(peak, cat.grabScale);
+      }
+      expect(peak, greaterThan(1));
+      expect(cat.grabScale, 1);
+    });
+
     test('lands on furniture when dropped onto it', () {
       final room = Room();
       final tower = room.place(FurnitureKind.catTower, const Point(5, 1))!;

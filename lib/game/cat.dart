@@ -144,6 +144,13 @@ class Cat {
     return CatFace.normal;
   }
 
+  /// A quick springy grow when the cat is first picked up (1 = normal size).
+  double get grabScale {
+    if (mode != CatMode.held || _modeTime >= 0.35) return 1;
+    final t = _modeTime / 0.35;
+    return 1 - 0.14 * math.cos(t * math.pi * 2.5) * (1 - t);
+  }
+
   /// Landing squash 0..1.
   double get squash {
     if (mode != CatMode.landing) return 0;

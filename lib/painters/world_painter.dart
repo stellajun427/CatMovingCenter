@@ -142,6 +142,13 @@ class WorldPainter extends CustomPainter {
   }
 
   void _drawCat(Canvas canvas) {
+    final k = cat.grabScale;
+    if (k != 1) {
+      canvas.save();
+      canvas.translate(cat.anchor.dx, cat.anchor.dy);
+      canvas.scale(k);
+      canvas.translate(-cat.anchor.dx, -cat.anchor.dy);
+    }
     CatArt.draw(
       canvas,
       anchor: cat.anchor,
@@ -155,6 +162,7 @@ class WorldPainter extends CustomPainter {
       squash: cat.squash,
       hop: cat.hop,
     );
+    if (k != 1) canvas.restore();
   }
 
   void _drawGhost(Canvas canvas, DragGhost gh) {
