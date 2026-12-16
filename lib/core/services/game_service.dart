@@ -126,10 +126,14 @@ class GameService {
     final name = free.isEmpty
         ? catNames[_rng.nextInt(catNames.length)]
         : free[_rng.nextInt(free.length)];
+    // Prefer a coat the player doesn't have yet, so new visitors look new.
+    final owned = s.cats.map((c) => c.breed).toSet();
+    final fresh = CatBreed.values.where((b) => !owned.contains(b)).toList();
+    final breeds = fresh.isEmpty ? CatBreed.values : fresh;
     return OwnedCat(
       id: s.nextCatId++,
       name: name,
-      breed: CatBreed.values[_rng.nextInt(CatBreed.values.length)],
+      breed: breeds[_rng.nextInt(breeds.length)],
       stars: stars,
       goldGain: Economy.rollGoldGain(_rng, stars),
       inHouse: s.houseCats.length < Economy.maxCatsInHouse,

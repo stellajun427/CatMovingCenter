@@ -56,6 +56,7 @@ class TruckStrip extends StatelessWidget {
                   width: w * 0.58,
                   height: truckH * 0.56,
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       for (var i = 0; i < slots; i++)
                         Expanded(
@@ -165,7 +166,7 @@ class _TruckPainter extends CustomPainter {
     canvas.drawPath(win, Paint()..color = Palette.windowSky);
     canvas.save();
     canvas.clipPath(win);
-    CatArt.drawHead(canvas, Offset(w * 0.80, h * 0.43), h * 0.15,
+    CatArt.drawHead(canvas, Offset(w * 0.80, h * 0.41), h * 0.15,
         face: CatFace.happy, look: CatLook.of(breed));
     canvas.restore();
     canvas.drawPath(win, line);
