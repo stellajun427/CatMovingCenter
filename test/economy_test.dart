@@ -38,4 +38,14 @@ void main() {
   final got = svc.earnOffline(off, 1000 + 3600 * 1000);
   check(got > 0, 'offline gold for an hour');
   });
+
+  test('new visitors bring coats the player does not have yet', () {
+    final svc = GameService(random: math.Random(7));
+    final s = SaveData.fresh('2026-12-16');
+    for (var i = 0; i < CatBreed.values.length - 1; i++) {
+      s.cats.add(svc.makeVisitor(s, 'd$i'));
+    }
+    final coats = s.cats.map((c) => c.breed).toSet();
+    expect(coats.length, CatBreed.values.length);
+  });
 }
