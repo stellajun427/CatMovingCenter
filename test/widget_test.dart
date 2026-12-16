@@ -137,10 +137,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 16));
     await g.moveBy(const Offset(30, -40));
     await tester.pump(const Duration(milliseconds: 16));
-    expect(cat.isHeld as bool, isTrue);
+    // Cats can overlap, so whichever cat is in front gets lifted.
+    bool anyHeld() => (controller.cats as List).any((c) => c.isHeld as bool);
+    expect(anyHeld(), isTrue);
     await g.up();
     await tester.pump(const Duration(milliseconds: 16));
-    expect(cat.isHeld as bool, isFalse);
+    expect(anyHeld(), isFalse);
   });
 
   testWidgets('cat page: house cats can go to storage and come back', (tester) async {
