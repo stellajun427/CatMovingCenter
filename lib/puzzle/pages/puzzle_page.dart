@@ -14,6 +14,7 @@ import '../controllers/puzzle_controller.dart';
 import '../models/board.dart';
 import '../models/puzzle_fx.dart';
 import '../widgets/board_painter.dart';
+import '../widgets/truck_strip.dart';
 
 /// The 3-match moving job.
 class PuzzlePage extends StatefulWidget {
@@ -59,6 +60,42 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
     super.dispose();
   }
 
+  Widget _board() {
+    return LayoutBuilder(builder: (context, box) {
+      _boardSize = box.biggest;
+      return GestureDetector(
+        key: const ValueKey('puzzle-board'),
+        behavior: HitTestBehavior.opaque,
+        onTapUp: (d) {
+          final cell = _cellAt(d.localPosition);
+          if (cell != null) c.tapCell(cell);
+        },
+        onPanStart: (d) {
+          final cell = _cellAt(d.localPosition);
+          if (cell != null) c.pressCell(cell);
+        },
+        onPanUpdate: (d) {
+          final cell = _cellAt(d.localPosition);
+          if (cell != null && c.selected != null && cell != c.selected) {
+            // Only one step at a time, along the main direction.
+            final (sr, sc) = c.selected!;
+            final dr = cell.$1 - sr;
+            final dc = cell.$2 - sc;
+            final target = dr.abs() >= dc.abs()
+                ? (sr + dr.sign, sc)
+                : (sr, sc + dc.sign);
+            c.dragTo(target);
+            HapticFeedback.selectionClick();
+          }
+        },
+        child: CustomPaint(
+          painter: BoardPainter(c),
+          size: Size.infinite,
+        ),
+      );
+    });
+  }
+
   Cell? _cellAt(Offset local) => BoardLayout(_boardSize).cellAt(local);
 
   @override
@@ -81,37 +118,30 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
-                        child: LayoutBuilder(builder: (context, box) {
-                          _boardSize = box.biggest;
-                          return GestureDetector(
-                            key: const ValueKey('puzzle-board'),
-                            behavior: HitTestBehavior.opaque,
-                            onTapUp: (d) {
-                              final cell = _cellAt(d.localPosition);
-                              if (cell != null) c.tapCell(cell);
-                            },
-                            onPanStart: (d) {
-                              final cell = _cellAt(d.localPosition);
-                              if (cell != null) c.pressCell(cell);
-                            },
-                            onPanUpdate: (d) {
-                              final cell = _cellAt(d.localPosition);
-                              if (cell != null && c.selected != null && cell != c.selected) {
-                                // Only one step at a time, along the main direction.
-                                final (sr, sc) = c.selected!;
-                                final dr = cell.$1 - sr;
-                                final dc = cell.$2 - sc;
-                                final target = dr.abs() >= dc.abs()
-                                    ? (sr + dr.sign, sc)
-                                    : (sr, sc + dc.sign);
-                                c.dragTo(target);
-                                HapticFeedback.selectionClick();
-                              }
-                            },
-                            child: CustomPaint(
-                              painter: BoardPainter(c),
-                              size: Size.infinite,
-                            ),
+                        child: LayoutBuilder(builder: (context, outer) {
+                          // The board is usually limited by width; on tall
+                          // phones the moving truck fills the space above it.
+                          final cell = math.min(outer.maxWidth / PuzzleController.cols,
+                              outer.maxHeight / PuzzleController.rows);
+                          final boardH = cell * PuzzleController.rows;
+                          final spare = outer.maxHeight - boardH;
+                          final house = c.game.houseCats;
+                          final board = _board();
+                          if (spare < 70) return board;
+                          return Column(
+                            children: [
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 6),
+                                  child: TruckStrip(
+                                    loaded: c.collected,
+                                    slots: StageDef.goal,
+                                    breed: house.isEmpty ? CatBreed.cheese : house.first.breed,
+                                  ),
+                                ),
+                              ),
+                              SizedBox(height: boardH, child: board),
+                            ],
                           );
                         }),
                       ),
@@ -222,8 +252,10 @@ class _Hud extends StatelessWidget {
                         ),
                         const SizedBox(width: 6),
                         SizedBox(
-                          width: 34,
+                          width: 44,
                           child: Text('${c.timeLeft.ceil()}',
+                              maxLines: 1,
+                              softWrap: false,
                               key: const ValueKey('time-left'),
                               textAlign: TextAlign.right,
                               style: gameText(15,
