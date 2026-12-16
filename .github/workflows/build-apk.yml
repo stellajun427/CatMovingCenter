@@ -32,3 +32,14 @@ jobs:
         with:
           name: CatMovingCenter-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+
+      # Pictures of every page, for checking the art without a phone.
+      - name: Draw page screenshots
+        continue-on-error: true
+        run: flutter test --update-goldens tool/screens
+
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: page-screenshots
+          path: tool/screens/out/

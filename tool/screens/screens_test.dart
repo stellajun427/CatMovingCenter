@@ -1,0 +1,91 @@
+// Draws each page to a PNG so the art can be checked without a phone.
+// Run with: flutter test --update-goldens tool/screens
+// (Text shows as boxes here; only the drawing and layout matter.)
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:cat_moving_center/core/controllers/game_controller.dart';
+import 'package:cat_moving_center/core/models/catalog.dart';
+import 'package:cat_moving_center/core/services/storage_service.dart';
+import 'package:cat_moving_center/home/pages/home_page.dart';
+import 'package:cat_moving_center/main.dart';
+import 'package:cat_moving_center/puzzle/pages/puzzle_page.dart';
+
+void main() {
+  Future<void> shot(WidgetTester tester, String name) async {
+    await tester.pump();
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/$name.png'));
+  }
+
+  testWidgets('screens', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.625;
+    addTearDown(tester.view.reset);
+    final game = GameController(runTimers: false, storage: StorageService.memory());
+    await tester.runAsync(game.initialize);
+    for (final k in FurnitureKind.values) {
+      game.save.counts[k] = (game.save.counts[k] ?? 0) + 1;
+    }
+    game.save.gold = 1234;
+
+    await tester.pumpWidget(CatMovingApp(animate: false, game: game));
+    await tester.pumpAndSettle();
+    await shot(tester, '01_title');
+    await tester.tap(find.byKey(const ValueKey('title-tap')));
+    await tester.pumpAndSettle();
+    await shot(tester, '02_arrival');
+    await tester.tap(find.byKey(const ValueKey('arrival-ok')));
+    await tester.pumpAndSettle();
+    final home = tester.state(find.byType(HomePage)) as dynamic;
+    for (var i = 0; i < 240; i++) {
+      home.c.tick(1 / 30);
+    }
+    await shot(tester, '03_home');
+    for (final k in [FurnitureKind.catHouse, FurnitureKind.lamp, FurnitureKind.sofa, FurnitureKind.plant]) {
+      game.placeAnywhere(k);
+    }
+    for (var i = 0; i < 300; i++) {
+      home.c.tick(1 / 30);
+    }
+    await shot(tester, '04_home_furnished');
+    final Offset anchor = home.c.cats.first.anchor as Offset;
+    await tester.tapAt(anchor - const Offset(0, 20));
+    await tester.pumpAndSettle();
+    await shot(tester, '05_cat_stats');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav-furniture')));
+    await tester.pumpAndSettle();
+    await shot(tester, '06_panel');
+    await tester.tap(find.byKey(const ValueKey('card-catHouse')));
+    await tester.pumpAndSettle();
+    await shot(tester, '07_detail');
+    await tester.binding.handlePopRoute();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav-cats')));
+    await tester.pumpAndSettle();
+    await shot(tester, '08_cats');
+    await tester.tap(find.byKey(const ValueKey('back')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav-move')));
+    await tester.pumpAndSettle();
+    await shot(tester, '09_stages');
+    await tester.tap(find.byKey(const ValueKey('stage-1')));
+    await tester.pumpAndSettle();
+    await shot(tester, '10_stage_detail');
+    await tester.tap(find.byKey(const ValueKey('stage-start')));
+    await tester.pumpAndSettle();
+    final puzzle = tester.state(find.byType(PuzzlePage)) as dynamic;
+    for (var i = 0; i < 160; i++) {
+      puzzle.c.tick(1 / 30);
+    }
+    await shot(tester, '11_puzzle');
+    for (var i = 0; i < 900; i++) {
+      puzzle.c.tick(1 / 30);
+      if (puzzle.c.board.pieces.length >= 2) break;
+    }
+    // Drop a piece by clearing blocks under it a few times.
+    await shot(tester, '12_puzzle_more');
+  });
+}
