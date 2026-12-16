@@ -18,8 +18,9 @@ void main() {
   }
 
   testWidgets('screens', (tester) async {
-    tester.view.physicalSize = const Size(1080, 2400);
-    tester.view.devicePixelRatio = 2.625;
+    // Note 20 size in dp, drawn at 1x to keep the files small.
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     final game = GameController(runTimers: false, storage: StorageService.memory());
     await tester.runAsync(game.initialize);
