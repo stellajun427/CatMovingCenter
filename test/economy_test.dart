@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'package:cat_moving_center/core/korean.dart';
 import 'package:cat_moving_center/core/models/catalog.dart';
 import 'package:cat_moving_center/core/models/save_data.dart';
 import 'package:cat_moving_center/core/models/stage_data.dart';
@@ -47,5 +48,12 @@ void main() {
     }
     final coats = s.cats.map((c) => c.breed).toSet();
     expect(coats.length, CatBreed.values.length);
+  });
+
+  test('Korean particles follow the last syllable', () {
+    expect(withParticle('소파', '을', '를'), '소파를');
+    expect(withParticle('화분', '을', '를'), '화분을');
+    expect(withParticle('치즈', '과', '와'), '치즈와');
+    expect(withParticle('호랑', '과', '와'), '호랑과');
   });
 }

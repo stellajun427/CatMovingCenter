@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
 import '../../core/controllers/game_controller.dart';
+import '../../core/korean.dart';
 import '../../core/models/save_data.dart';
 import '../../game/cat.dart';
 import '../../game/furniture.dart';
@@ -302,7 +303,7 @@ class HomeController extends ChangeNotifier {
         if (_finger.dy > _panelTop && editMode) {
           game.storeItem(item);
           selectedId = null;
-          _showToast('${item.spec.name}을(를) 가구 탭에 넣었어요');
+          _showToast('${withParticle(item.spec.name, '을', '를')} 가구 탭에 넣었어요');
         } else if (_ghost?.cell != null && _ghost!.ok) {
           placed = game.moveItem(item, _ghost!.cell!);
         } else {
@@ -393,7 +394,7 @@ class HomeController extends ChangeNotifier {
     if (item == null) return;
     game.storeItem(item);
     selectedId = null;
-    _showToast('${item.spec.name}을(를) 가구 탭에 넣었어요');
+    _showToast('${withParticle(item.spec.name, '을', '를')} 가구 탭에 넣었어요');
     notifyListeners();
   }
 

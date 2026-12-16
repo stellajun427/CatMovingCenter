@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/game_scope.dart';
 import '../../app/pages.dart';
 import '../../app/palette.dart';
+import '../../core/korean.dart';
 import '../../core/models/catalog.dart';
 import '../../core/models/economy.dart';
 import '../../core/models/save_data.dart';
@@ -69,7 +70,7 @@ class _CatsPageState extends State<CatsPage> {
                           Padding(
                             padding: const EdgeInsets.only(bottom: 6),
                             child: Text(
-                              '${swapping.name}와 자리를 바꿀 고양이를 골라 주세요',
+                              '${withParticle(swapping.name, '과', '와')} 자리를 바꿀 고양이를 골라 주세요',
                               style: gameText(12.5, color: Palette.pinkShadow, weight: FontWeight.w900),
                             ),
                           ),
