@@ -13,7 +13,7 @@ void main() {
 
   group('Room', () {
     test('starts with a rug and a cushion placed', () {
-      final room = Room();
+      final room = Room.sample();
       expect(room.placed.map((p) => p.spec.kind),
           containsAll([FurnitureKind.rug, FurnitureKind.cushion]));
       expect(room.available(FurnitureKind.rug), 0);
@@ -21,7 +21,7 @@ void main() {
     });
 
     test('solid furniture cannot overlap, rugs can go under it', () {
-      final room = Room();
+      final room = Room.sample();
       final sofa = room.place(FurnitureKind.sofa, const Point(0, 0));
       expect(sofa, isNotNull);
       expect(room.place(FurnitureKind.plant, const Point(1, 0)), isNull);
@@ -30,7 +30,7 @@ void main() {
     });
 
     test('items stay inside the room', () {
-      final room = Room();
+      final room = Room.sample();
       expect(room.canPlace(FurnitureSpec.of(FurnitureKind.sofa), const Point(6, 0)),
           isFalse);
       expect(room.canPlace(FurnitureSpec.of(FurnitureKind.sofa), const Point(-1, 0)),
@@ -40,7 +40,7 @@ void main() {
 
   group('Cat', () {
     test('wanders and stays on the floor', () {
-      final room = Room();
+      final room = Room.sample();
       final cat = Cat(random: math.Random(1));
       for (var i = 0; i < 3000; i++) {
         cat.update(1 / 60, geo, room);
@@ -48,14 +48,14 @@ void main() {
             cat.mode != CatMode.jumpUp &&
             cat.mode != CatMode.jumpDown &&
             cat.mode != CatMode.landing) {
-          expect(cat.pos.dx, inInclusiveRange(0, Room.cols));
-          expect(cat.pos.dy, inInclusiveRange(0, Room.rows));
+          expect(cat.pos.dx, inInclusiveRange(0, room.cols));
+          expect(cat.pos.dy, inInclusiveRange(0, room.rows));
         }
       }
     });
 
     test('walks around solid furniture instead of through it', () {
-      final room = Room();
+      final room = Room.sample();
       // A wall of furniture across the middle, leaving the right side open.
       room.place(FurnitureKind.sofa, const Point(0, 2));
       room.place(FurnitureKind.bookshelf, const Point(3, 2));
@@ -74,7 +74,7 @@ void main() {
     });
 
     test('can be picked up, carried and dropped on the floor', () {
-      final room = Room();
+      final room = Room.sample();
       final cat = Cat(random: math.Random(2));
       cat.update(1 / 60, geo, room);
       expect(cat.hitTest(cat.anchor - Offset(0, geo.catSize * 0.5), geo), isTrue);
@@ -96,7 +96,7 @@ void main() {
     });
 
     test('springs a little when picked up, then settles at full size', () {
-      final room = Room();
+      final room = Room.sample();
       final cat = Cat(random: math.Random(4));
       cat.update(1 / 60, geo, room);
       expect(cat.grabScale, 1);
@@ -112,7 +112,7 @@ void main() {
     });
 
     test('lands on furniture when dropped onto it', () {
-      final room = Room();
+      final room = Room.sample();
       final tower = room.place(FurnitureKind.catTower, const Point(5, 1))!;
       final cat = Cat(random: math.Random(3));
       cat.update(1 / 60, geo, room);

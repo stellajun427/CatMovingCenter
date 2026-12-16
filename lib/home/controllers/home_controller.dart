@@ -1,33 +1,476 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
+
+import '../../core/controllers/game_controller.dart';
+import '../../core/models/save_data.dart';
+import '../../game/cat.dart';
+import '../../game/furniture.dart';
+import '../../game/house_geometry.dart';
+import '../../game/room.dart';
+import '../../painters/world_painter.dart';
 import '../models/home_model.dart';
 import '../services/home_service.dart';
 
+/// Everything that happens in the house: cats walking around, dragging
+/// cats and furniture, the 가구 tab, and the pop-up cards.
 class HomeController extends ChangeNotifier {
+  HomeController(this.game, {HomeService? service, math.Random? random})
+      : _service = service ?? HomeService(),
+        _rng = random ?? math.Random() {
+    scene = WorldScene(room: game.room, cats: cats);
+    _seenPayout = game.payoutSerial;
+    game.addListener(_onGame);
+    _syncCats();
+  }
+
+  final GameController game;
   final HomeService _service;
+  final math.Random _rng;
 
-  HomeController({HomeService? service})
-      : _service = service ?? HomeService();
+  /// The cats drawn in the house, one per owned cat living here.
+  final List<Cat> cats = [];
+  late final WorldScene scene;
 
-  HomeModel _state = const HomeModel();
-  bool _isLoading = false;
+  /// Ticks every frame so only the scene repaints (no widget rebuild).
+  final ValueNotifier<int> frame = ValueNotifier(0);
 
-  HomeModel get state => _state;
-  bool get isLoading => _isLoading;
+  Room get room => game.room;
+  double time = 0;
 
-  Future<void> initialize() async {
-    _isLoading = true;
+  HouseGeometry? _geo;
+  HouseGeometry? get geometry => _geo;
+  double _panelTop = double.infinity;
+
+  // 가구 tab.
+  bool _panelOpen = false;
+  double panelValue = 0;
+  bool get panelOpen => _panelOpen;
+  bool get editMode => panelValue > 0.5;
+
+  // Drag state.
+  HomeDrag _drag = HomeDrag.none;
+  HomeDrag get drag => _drag;
+  Cat? _dragCat;
+  PlacedFurniture? _dragItem;
+  FurnitureSpec? _dragSpec;
+  Offset _finger = Offset.zero;
+  Offset _grab = Offset.zero;
+  DragGhost? _ghost;
+
+  int? selectedId;
+
+  // Pop-ups.
+  int? _statCatId;
+  FurnitureKind? _detailKind;
+
+  String? _toast;
+  double _toastTime = 0;
+  String? get toast => _toast;
+
+  int _seenPayout = 0;
+
+  // ------------------------------------------------------------ game sync
+
+  void _onGame() {
+    if (!identical(scene.room, game.room)) scene.room = game.room;
+    _syncCats();
+    if (game.payoutSerial != _seenPayout) {
+      _seenPayout = game.payoutSerial;
+      _showCoins(game.lastPayout);
+    }
+    final offline = game.offlineGold;
+    if (offline > 0) {
+      _showToast('집을 비운 동안 고양이들이 $offline 골드를 모았어요');
+      game.offlineGoldShown();
+    }
     notifyListeners();
+  }
 
-    try {
-      _state = await _service.fetchInitialData();
-    } finally {
-      _isLoading = false;
-      notifyListeners();
+  /// Keeps one walking cat for each owned cat living in the house.
+  void _syncCats() {
+    final ids = {for (final c in game.houseCats) c.id};
+    cats.removeWhere((c) => !ids.contains(c.id));
+    for (final owned in game.houseCats) {
+      if (cats.any((c) => c.id == owned.id)) continue;
+      final cat = Cat(
+        id: owned.id,
+        breed: owned.breed,
+        start: _freeSpot(),
+      );
+      cat.isSpotTaken = (item) =>
+          cats.any((o) => !identical(o, cat) && (o.perch == item || o.drawnOn == item));
+      if (_geo != null) cat.update(0, _geo!, room);
+      cats.add(cat);
+    }
+    if (_statCatId != null && !ids.contains(_statCatId)) _statCatId = null;
+  }
+
+  Offset _freeSpot() {
+    for (var i = 0; i < 30; i++) {
+      final x = 0.6 + _rng.nextDouble() * (room.cols - 1.2);
+      final y = 0.5 + _rng.nextDouble() * (room.rows - 0.9);
+      if (!room.cellBlocked(x.floor(), y.floor())) return Offset(x, y);
+    }
+    return Offset(room.cols / 2, room.rows - 0.6);
+  }
+
+  void _showCoins(Map<int, int> coins) {
+    final g = _geo;
+    if (g == null) return;
+    for (final cat in cats) {
+      final n = coins[cat.id] ?? 0;
+      if (n <= 0 || cat.isHeld) continue;
+      cat.particles.add(CatParticle(
+        'coin',
+        cat.anchor + Offset(0, -g.catSize * 1.05),
+        const Offset(0, -16),
+        1.6,
+        label: '+$n',
+      ));
     }
   }
 
-  void incrementCount() {
-    _state = _service.increment(_state);
+  // ------------------------------------------------------------ frame
+
+  /// Called by the page every frame (not in tests).
+  void tick(double dt) {
+    time += dt;
+    final g = _geo;
+    if (g != null) {
+      for (final cat in cats) {
+        cat.update(dt, g, room);
+      }
+    }
+    scene.time = time;
+    if (_toastTime > 0) {
+      _toastTime -= dt;
+      if (_toastTime <= 0) {
+        _toast = null;
+        notifyListeners();
+      }
+    }
+    frame.value++;
+  }
+
+  /// The page tells where the house is on screen.
+  void layout(HouseGeometry g, double panelTop) {
+    final first = _geo == null;
+    _geo = g;
+    _panelTop = panelTop;
+    if (first) {
+      // Place the cats before the first paint.
+      for (final cat in cats) {
+        cat.update(0, g, room);
+      }
+    }
+    scene
+      ..geometry = g
+      ..time = time
+      ..editMode = editMode
+      ..selectedId = selectedId
+      ..ghost = _ghost;
+  }
+
+  void _showToast(String text) {
+    _toast = text;
+    _toastTime = 2.2;
+  }
+
+  // ------------------------------------------------------------ 가구 tab
+
+  void toggleFurniture() {
+    _panelOpen = !_panelOpen;
+    if (!_panelOpen) {
+      selectedId = null;
+      _detailKind = null;
+    }
+    _statCatId = null;
     notifyListeners();
+  }
+
+  /// Android back: close whatever is open. Returns false if nothing was.
+  bool back() {
+    if (_detailKind != null) {
+      _detailKind = null;
+    } else if (_statCatId != null) {
+      _statCatId = null;
+    } else if (_panelOpen) {
+      toggleFurniture();
+      return true;
+    } else {
+      return false;
+    }
+    notifyListeners();
+    return true;
+  }
+
+  bool get hasOverlay =>
+      _panelOpen || _detailKind != null || _statCatId != null;
+
+  // ------------------------------------------------------------ gestures
+
+  Cat? _catAt(Offset p) {
+    final g = _geo;
+    if (g == null) return null;
+    final order = [...cats]..sort((a, b) => b.depth.compareTo(a.depth));
+    for (final c in order) {
+      if (c.hitTest(p, g)) return c;
+    }
+    return null;
+  }
+
+  PlacedFurniture? _furnitureAt(Offset p) {
+    final g = _geo;
+    if (g == null) return null;
+    for (final item in room.drawOrder.reversed) {
+      if (g.visualRect(item).contains(p)) return item;
+    }
+    return null;
+  }
+
+  /// A short tap: on a cat it opens the cat's stat card.
+  /// Returns true if a cat was tapped (for a little buzz).
+  bool tapAt(Offset p) {
+    final cat = _catAt(p);
+    if (cat != null) {
+      cat.pet();
+      _statCatId = cat.id;
+      _detailKind = null;
+      notifyListeners();
+      return true;
+    }
+    _statCatId = null;
+    if (editMode) selectedId = _furnitureAt(p)?.id;
+    notifyListeners();
+    return false;
+  }
+
+  /// Returns what was picked up, if anything.
+  HomeDrag beginDrag(Offset p) {
+    final g = _geo;
+    if (g == null || _drag != HomeDrag.none) return HomeDrag.none;
+    _finger = p;
+    final cat = _catAt(p);
+    if (cat != null) {
+      _drag = HomeDrag.cat;
+      _dragCat = cat;
+      cat.pickUp(p);
+      selectedId = null;
+      _statCatId = null;
+      notifyListeners();
+      return _drag;
+    }
+    // Furniture moves only while the 가구 tab is open.
+    if (editMode) {
+      final hit = _furnitureAt(p);
+      if (hit != null) {
+        _drag = HomeDrag.move;
+        _dragItem = hit;
+        selectedId = hit.id;
+        _grab = g.footprintRect(hit.spec, hit.cell).center - p;
+        _updateGhost();
+        notifyListeners();
+      }
+    }
+    return _drag;
+  }
+
+  void moveDrag(Offset p) {
+    _finger = p;
+    switch (_drag) {
+      case HomeDrag.cat:
+        _dragCat?.dragTo(p);
+      case HomeDrag.move:
+        _updateGhost();
+      default:
+        break;
+    }
+    notifyListeners();
+  }
+
+  /// Returns true if something was put down in a new place.
+  bool endDrag() {
+    final g = _geo;
+    var placed = false;
+    switch (_drag) {
+      case HomeDrag.cat:
+        if (g != null) _dragCat?.drop(g, room);
+      case HomeDrag.move:
+        final item = _dragItem!;
+        if (_finger.dy > _panelTop && editMode) {
+          game.storeItem(item);
+          selectedId = null;
+          _showToast('${item.spec.name}을(를) 가구 탭에 넣었어요');
+        } else if (_ghost?.cell != null && _ghost!.ok) {
+          placed = game.moveItem(item, _ghost!.cell!);
+        } else {
+          _showToast('여기엔 놓을 수 없어요');
+        }
+      default:
+        break;
+    }
+    _drag = HomeDrag.none;
+    _dragCat = null;
+    _dragItem = null;
+    _dragSpec = null;
+    _ghost = null;
+    notifyListeners();
+    return placed;
+  }
+
+  void _updateGhost() {
+    final g = _geo;
+    if (g == null) return;
+    final spec = _drag == HomeDrag.move ? _dragItem!.spec : _dragSpec!;
+    final center = _drag == HomeDrag.move
+        ? _finger + _grab
+        : _finger - Offset(0, g.cellW * 1.1);
+    final overFloor = g.floor.inflate(g.cellW * 0.5).contains(center) &&
+        _finger.dy < _panelTop;
+    Point<int>? cell;
+    var ok = false;
+    if (overFloor) {
+      cell = g.snapCell(spec, center);
+      // Keep the preview inside the room.
+      cell = Point(cell.x.clamp(0, room.cols - spec.cols),
+          cell.y.clamp(0, room.rows - spec.rows));
+      ok = room.canPlace(spec, cell, ignoreId: _dragItem?.id);
+    }
+    _ghost = DragGhost(
+      spec: spec,
+      center: center,
+      cell: cell,
+      ok: ok,
+      hiddenId: _dragItem?.id,
+    );
+  }
+
+  // ------------------------------------------- dragging from the 가구 tab
+
+  void panelDragStart(FurnitureKind kind, Offset local) {
+    if (_drag != HomeDrag.none) return; // e.g. a cat is already held
+    if (room.available(kind) <= 0) return;
+    _drag = HomeDrag.add;
+    _dragSpec = FurnitureSpec.of(kind);
+    selectedId = null;
+    _finger = local;
+    _updateGhost();
+    notifyListeners();
+  }
+
+  void panelDragUpdate(Offset local) {
+    if (_drag != HomeDrag.add) return;
+    _finger = local;
+    _updateGhost();
+    notifyListeners();
+  }
+
+  /// Returns true if the furniture was placed.
+  bool panelDragEnd() {
+    if (_drag != HomeDrag.add) return false;
+    final gh = _ghost;
+    var placed = false;
+    if (gh?.cell != null && gh!.ok) {
+      final p = game.placeAt(gh.spec.kind, gh.cell!);
+      if (p != null) {
+        selectedId = p.id;
+        placed = true;
+      }
+    } else if (gh?.cell != null) {
+      _showToast('여기엔 놓을 수 없어요');
+    }
+    _drag = HomeDrag.none;
+    _dragSpec = null;
+    _ghost = null;
+    notifyListeners();
+    return placed;
+  }
+
+  void storeSelected() {
+    final item = room.placed.where((p) => p.id == selectedId).firstOrNull;
+    if (item == null) return;
+    game.storeItem(item);
+    selectedId = null;
+    _showToast('${item.spec.name}을(를) 가구 탭에 넣었어요');
+    notifyListeners();
+  }
+
+  PlacedFurniture? get selectedItem => editMode && _drag == HomeDrag.none
+      ? room.placed.where((p) => p.id == selectedId).firstOrNull
+      : null;
+
+  // ------------------------------------------------------ furniture card
+
+  FurnitureKind? get detailKind => _detailKind;
+
+  FurnitureDetail? get detail =>
+      _detailKind == null ? null : _service.detail(game.save, _detailKind!);
+
+  void openDetail(FurnitureKind kind) {
+    _detailKind = kind;
+    _statCatId = null;
+    notifyListeners();
+  }
+
+  void closeDetail() {
+    _detailKind = null;
+    notifyListeners();
+  }
+
+  void placeFromDetail() {
+    final kind = _detailKind;
+    if (kind == null) return;
+    final p = game.placeAnywhere(kind);
+    if (p == null) {
+      _showToast(room.available(kind) <= 0 ? '남은 가구가 없어요' : '빈 자리가 없어요');
+    } else {
+      selectedId = p.id;
+      _detailKind = null;
+    }
+    notifyListeners();
+  }
+
+  void upgradeFromDetail() {
+    final kind = _detailKind;
+    if (kind == null) return;
+    if (game.upgrade(kind)) {
+      _showToast('${FurnitureInfo.of(kind).name} Lv.${game.level(kind)}!');
+    }
+    notifyListeners();
+  }
+
+  // ------------------------------------------------------------ cat card
+
+  OwnedCat? get statCat =>
+      _statCatId == null ? null : game.catById(_statCatId!);
+
+  void closeStats() {
+    _statCatId = null;
+    notifyListeners();
+  }
+
+  int get bonusPercent => _service.bonusPercent(game.comfort);
+
+  // ------------------------------------------------------------ house
+
+  void expandHouse() {
+    final cost = game.nextHouseCost;
+    if (cost == null) {
+      _showToast('집이 가장 넓어요');
+    } else if (game.gold < cost) {
+      _showToast('골드가 ${cost - game.gold} 모자라요');
+    } else if (game.expandHouse()) {
+      _showToast('집이 넓어졌어요! ${room.cols}×${room.rows}칸');
+    }
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    game.removeListener(_onGame);
+    frame.dispose();
+    super.dispose();
   }
 }

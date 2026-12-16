@@ -52,6 +52,12 @@ class FurnitureArt {
       case FurnitureKind.catTower:
         _catTower(canvas, base, cw, time);
         break;
+      case FurnitureKind.lamp:
+        _lamp(canvas, base, cw, time);
+        break;
+      case FurnitureKind.catHouse:
+        _catHouse(canvas, base, cw);
+        break;
     }
   }
 
@@ -309,5 +315,88 @@ class FurnitureArt {
       ..lineTo(b.dx + w * 0.36, top)
       ..close();
     _path(c, rim2, Palette.towerCarpet);
+  }
+
+  // ----------------------------------------------------------------- lamp
+  static void _lamp(Canvas c, Offset b, double cw, double time) {
+    final glow = 0.5 + math.sin(time * 1.5) * 0.08;
+    // Soft light pool on the floor.
+    _fill.color = Palette.yellow.withValues(alpha: 0.18 * glow * 2);
+    c.drawOval(
+        Rect.fromCenter(center: b, width: cw * 1.4, height: cw * 0.42), _fill);
+    // Base and pole.
+    _shape(c, _rr(b.dx - cw * 0.3, b.dy - cw * 0.16, cw * 0.6, cw * 0.16, cw * 0.08),
+        Palette.woodDark);
+    _shape(c, _rr(b.dx - cw * 0.05, b.dy - cw * 2.0, cw * 0.1, cw * 1.86, cw * 0.05),
+        Palette.wood);
+    // Shade: a round dome.
+    final top = b.dy - cw * 2.5;
+    final shade = Path()
+      ..moveTo(b.dx - cw * 0.46, top + cw * 0.58)
+      ..quadraticBezierTo(b.dx - cw * 0.44, top, b.dx, top)
+      ..quadraticBezierTo(b.dx + cw * 0.44, top, b.dx + cw * 0.46, top + cw * 0.58)
+      ..close();
+    // Glow under the shade.
+    _fill.color = Palette.yellow.withValues(alpha: 0.35 * glow);
+    c.drawCircle(Offset(b.dx, top + cw * 0.62), cw * 0.42, _fill);
+    _path(c, shade, const Color(0xFFFFE7A3));
+    // A little moon on the shade.
+    final moon = Offset(b.dx + cw * 0.06, top + cw * 0.3);
+    _fill.color = Palette.yellow;
+    c.drawCircle(moon, cw * 0.12, _fill);
+    _fill.color = const Color(0xFFFFE7A3);
+    c.drawCircle(moon + Offset(cw * 0.06, -cw * 0.03), cw * 0.1, _fill);
+  }
+
+  // ------------------------------------------------------------ cat house
+  static void _catHouse(Canvas c, Offset b, double cw) {
+    final w = cw * 1.8, h = cw * 1.25;
+    final l = b.dx - w / 2;
+    final wallTop = b.dy - h;
+    // Walls.
+    _shape(c, _rr(l, wallTop, w, h, cw * 0.14), Palette.wood);
+    // Plank lines.
+    final plank = Paint()
+      ..color = Palette.woodDark.withValues(alpha: 0.6)
+      ..strokeWidth = math.max(1, cw * 0.03);
+    for (var y = wallTop + h * 0.3; y < b.dy - cw * 0.1; y += h * 0.26) {
+      c.drawLine(Offset(l + cw * 0.08, y), Offset(l + w - cw * 0.08, y), plank);
+    }
+    // Round door.
+    final door = Rect.fromCenter(
+        center: Offset(b.dx, b.dy - h * 0.38), width: w * 0.44, height: h * 0.62);
+    _fill.color = const Color(0xFF6B4A3A);
+    c.drawOval(door, _fill);
+    c.drawOval(door, _line);
+    // Two shining eyes in the dark doorway.
+    _fill.color = Palette.yellow;
+    for (final dx in [-0.08, 0.08]) {
+      c.drawOval(
+          Rect.fromCenter(
+              center: Offset(b.dx + dx * w, door.center.dy - door.height * 0.08),
+              width: cw * 0.07,
+              height: cw * 0.1),
+          _fill);
+    }
+    // Roof.
+    final roofTop = b.dy - cw * 1.95;
+    final roof = Path()
+      ..moveTo(l - cw * 0.16, wallTop + cw * 0.12)
+      ..lineTo(b.dx - w * 0.22, roofTop)
+      ..lineTo(b.dx + w * 0.22, roofTop)
+      ..lineTo(l + w + cw * 0.16, wallTop + cw * 0.12)
+      ..close();
+    _path(c, roof, Palette.roof);
+    // Cushion on the flat roof top.
+    _shape(c, _rr(b.dx - w * 0.24, roofTop - cw * 0.12, w * 0.48, cw * 0.18, cw * 0.09),
+        Palette.cushion);
+    // Paw sign above the door.
+    final paw = Paint()..color = Palette.roofDark;
+    final pc = Offset(b.dx, wallTop + h * 0.2);
+    c.drawOval(Rect.fromCenter(center: pc, width: cw * 0.2, height: cw * 0.15), paw);
+    for (final t in [-1.0, 0.0, 1.0]) {
+      c.drawCircle(pc + Offset(t * cw * 0.09, -cw * 0.11 - (t == 0 ? cw * 0.02 : 0)),
+          cw * 0.04, paw);
+    }
   }
 }

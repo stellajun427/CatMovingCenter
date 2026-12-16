@@ -1,0 +1,408 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+
+import '../../core/controllers/game_controller.dart';
+import '../../core/models/catalog.dart';
+import '../../core/models/stage_data.dart';
+import '../models/board.dart';
+import '../models/puzzle_fx.dart';
+import '../services/puzzle_service.dart';
+
+/// Runs one moving job: the board, the clock, the furniture drops and the
+/// animations the page draws. The page calls [tick] every frame and passes
+/// on touches; it never changes the board itself.
+class PuzzleController extends ChangeNotifier {
+  PuzzleController({
+    required this.game,
+    required this.stage,
+    math.Random? random,
+  }) : _service = PuzzleService(random: random) {
+    board = _service.generate(cols, rows, stage.colors);
+    timeLeft = stage.seconds.toDouble();
+  }
+
+  static const cols = 7;
+  static const rows = 9;
+
+  /// Seconds before the clock starts.
+  static const readySeconds = 1.8;
+
+  final GameController game;
+  final StageDef stage;
+  final PuzzleService _service;
+  late Board board;
+
+  PuzzlePhase _phase = PuzzlePhase.ready;
+  PuzzlePhase get phase => _phase;
+  PuzzleResult _result = PuzzleResult.none;
+  PuzzleResult get result => _result;
+
+  /// Gold paid out on clear.
+  int reward = 0;
+
+  bool _paused = false;
+  bool get paused => _paused;
+
+  double timeLeft = 0;
+  double readyLeft = readySeconds;
+
+  /// Furniture lifted off the board, in order.
+  final List<FurnitureKind> collected = [];
+
+  /// How many of [StageDef.furniture] have been dropped in.
+  int dropped = 0;
+  FurnitureKind? get nextFurniture =>
+      dropped < stage.furniture.length ? stage.furniture[dropped] : null;
+  double _spawnClock = 0;
+
+  /// Drawing offsets in cells (where a block or piece is drawn, relative to
+  /// its board cell), by tile or piece id. They slide back to zero.
+  final Map<int, (double, double)> offsets = {};
+  final Map<int, double> _speed = {};
+
+  final List<PopFx> pops = [];
+  final List<BlastFx> blasts = [];
+  final List<CollectFx> lifts = [];
+  final List<FloatText> floats = [];
+
+  Cell? selected;
+  Cell? _swapA;
+  Cell? _swapB;
+  Set<Cell> _swapped = {};
+  bool _needGravity = false;
+  double _wait = 0;
+  int _combo = 0;
+  double _idleTime = 0;
+  double _endDelay = 0;
+  bool _showResult = false;
+
+  /// The result card shows a moment after the last piece lands.
+  bool get showResult => _showResult;
+
+  /// Two cells that would make a match, shown after a while without moves.
+  (Cell, Cell)? hint;
+
+  double time = 0;
+
+  // ----------------------------------------------------------------- clock
+
+  void tick(double dt) {
+    if (_paused) return;
+    time += dt;
+    _animate(dt);
+    switch (_phase) {
+      case PuzzlePhase.ready:
+        readyLeft -= dt;
+        if (readyLeft <= 0) {
+          _phase = PuzzlePhase.idle;
+          _spawnClock = stage.spawnEvery - 1.2; // first piece comes soon
+        }
+      case PuzzlePhase.idle:
+        _runClock(dt);
+        if (_phase != PuzzlePhase.idle) break;
+        _idleTime += dt;
+        if (_idleTime > 6 && hint == null) {
+          hint = _service.findMove(board);
+        }
+        _maybeSpawn(dt);
+      case PuzzlePhase.swap:
+      case PuzzlePhase.swapBack:
+        _runClock(dt);
+        if (_phase != PuzzlePhase.swap && _phase != PuzzlePhase.swapBack) break;
+        if (_settled) _afterSwap();
+      case PuzzlePhase.settle:
+        _runClock(dt);
+        if (_phase != PuzzlePhase.settle) break;
+        _wait -= dt;
+        _spawnClock += dt;
+        if (_settled && _wait <= 0) _resolveStep();
+      case PuzzlePhase.ended:
+        if (!_showResult) {
+          _endDelay -= dt;
+          if (_endDelay <= 0) _showResult = true;
+        }
+    }
+    notifyListeners();
+  }
+
+  void _runClock(double dt) {
+    timeLeft -= dt;
+    if (timeLeft <= 0) {
+      timeLeft = 0;
+      _finish(PuzzleResult.failed);
+    }
+  }
+
+  bool get _settled => offsets.isEmpty;
+
+  void _animate(double dt) {
+    final done = <int>[];
+    offsets.updateAll((id, o) {
+      final speed = _speed[id] ?? 9;
+      final d = math.sqrt(o.$1 * o.$1 + o.$2 * o.$2);
+      final step = speed * dt;
+      if (d <= step) {
+        done.add(id);
+        return (0, 0);
+      }
+      // Falling speeds up a little, like gravity.
+      _speed[id] = math.min(speed + 30 * dt, 22);
+      final k = (d - step) / d;
+      return (o.$1 * k, o.$2 * k);
+    });
+    for (final id in done) {
+      offsets.remove(id);
+      _speed.remove(id);
+    }
+    for (final p in pops) {
+      p.t += dt;
+    }
+    pops.removeWhere((p) => p.t > 0.35);
+    for (final b in blasts) {
+      b.t += dt;
+    }
+    blasts.removeWhere((b) => b.t > 0.4);
+    for (final l in lifts) {
+      l.t += dt;
+    }
+    lifts.removeWhere((l) => l.t > 1.0);
+    for (final f in floats) {
+      f.t += dt;
+    }
+    floats.removeWhere((f) => f.t > 1.1);
+  }
+
+  // ----------------------------------------------------------------- input
+
+  bool get acceptsInput => _phase == PuzzlePhase.idle && !_paused;
+
+  /// A tap on a cell: select it, or swap with the selected neighbour.
+  void tapCell(Cell cell) {
+    if (!acceptsInput) return;
+    final s = selected;
+    if (s != null && _service.adjacent(s, cell)) {
+      trySwap(s, cell);
+      return;
+    }
+    selected = board.tile(cell.$1, cell.$2) == null || s == cell ? null : cell;
+    notifyListeners();
+  }
+
+  /// Finger put down on a cell (start of a swipe).
+  void pressCell(Cell cell) {
+    if (!acceptsInput) return;
+    if (board.tile(cell.$1, cell.$2) != null) {
+      selected = cell;
+      notifyListeners();
+    }
+  }
+
+  /// Finger slid onto another cell.
+  void dragTo(Cell cell) {
+    final s = selected;
+    if (!acceptsInput || s == null || s == cell) return;
+    if (_service.adjacent(s, cell)) trySwap(s, cell);
+  }
+
+  bool trySwap(Cell a, Cell b) {
+    if (!acceptsInput || !_service.canSwapCells(board, a, b)) return false;
+    selected = null;
+    hint = null;
+    _idleTime = 0;
+    _service.swap(board, a, b);
+    _slideSwap(a, b);
+    _swapA = a;
+    _swapB = b;
+    _phase = PuzzlePhase.swap;
+    notifyListeners();
+    return true;
+  }
+
+  void _slideSwap(Cell a, Cell b) {
+    final ta = board.tile(a.$1, a.$2);
+    final tb = board.tile(b.$1, b.$2);
+    if (ta != null) _setOffset(ta.id, (b.$1 - a.$1).toDouble(), (b.$2 - a.$2).toDouble(), 7);
+    if (tb != null) _setOffset(tb.id, (a.$1 - b.$1).toDouble(), (a.$2 - b.$2).toDouble(), 7);
+  }
+
+  void _setOffset(int id, double dRow, double dCol, double speed) {
+    final o = offsets[id] ?? (0.0, 0.0);
+    offsets[id] = (o.$1 + dRow, o.$2 + dCol);
+    _speed[id] = speed;
+  }
+
+  void _afterSwap() {
+    final a = _swapA!;
+    final b = _swapB!;
+    if (_phase == PuzzlePhase.swapBack) {
+      _phase = PuzzlePhase.idle;
+      return;
+    }
+    if (_service.findMatches(board).isEmpty) {
+      _service.swap(board, a, b);
+      _slideSwap(a, b);
+      _phase = PuzzlePhase.swapBack;
+      return;
+    }
+    _swapped = {a, b};
+    _combo = 0;
+    _phase = PuzzlePhase.settle;
+  }
+
+  // ------------------------------------------------------- resolving a move
+
+  /// One step of the chain: let things fall, lift furniture at the guide
+  /// line, clear new matches, and finally hand control back.
+  void _resolveStep() {
+    if (_needGravity) {
+      _needGravity = false;
+      _fall();
+      return;
+    }
+    final ready = _service.collectable(board);
+    if (ready.isNotEmpty) {
+      for (final p in ready) {
+        lifts.add(CollectFx(p.kind, p.row, p.col, p.w, p.h));
+        floats.add(FloatText('${FurnitureInfo.of(p.kind).name} 획득!',
+            p.row.toDouble(), p.col + p.w / 2));
+        for (final r in _service.collect(board, p)) {
+          pops.add(PopFx(r.tile.color, r.tile.special, r.row, r.col));
+        }
+        offsets.remove(p.id);
+        collected.add(p.kind);
+      }
+      if (collected.length >= StageDef.goal) {
+        _finish(PuzzleResult.cleared);
+        return;
+      }
+      _needGravity = true;
+      _wait = 0.3;
+      return;
+    }
+    final m = _service.findMatches(board, swapped: _swapped);
+    _swapped = {};
+    if (!m.isEmpty) {
+      final res = _service.clear(board, m);
+      for (final r in res.removed) {
+        pops.add(PopFx(r.tile.color, r.tile.special, r.row, r.col));
+      }
+      for (final b in res.blasts) {
+        blasts.add(BlastFx(b.special, b.row, b.col));
+      }
+      _combo++;
+      if (_combo >= 2) {
+        final (r, c) = m.cells.first;
+        floats.add(FloatText('$_combo 콤보!', r.toDouble(), c + 0.5));
+      }
+      _needGravity = true;
+      _wait = 0.18;
+      return;
+    }
+    if (!_service.hasMove(board)) {
+      _service.shuffle(board, stage.colors);
+      floats.add(FloatText('블럭을 섞어요', rows / 2, cols / 2));
+      _wait = 0.5;
+      return;
+    }
+    _phase = PuzzlePhase.idle;
+    _idleTime = 0;
+  }
+
+  void _fall() {
+    final crushed = <Removed>[];
+    final before = {for (final p in board.pieces) p.id: p.row};
+    final fell = _service.gravity(board, crushed: crushed);
+    for (final e in fell.entries) {
+      _setOffset(e.key, -e.value.toDouble(), 0, before.containsKey(e.key) ? 5 : 8);
+    }
+    for (final r in crushed) {
+      pops.add(PopFx(r.tile.color, r.tile.special, r.row, r.col, crushed: true));
+    }
+    for (final s in _service.refill(board, stage.colors)) {
+      _setOffset(s.tile.id, s.startRow - s.row, 0, 8);
+    }
+  }
+
+  // ------------------------------------------------------------ furniture
+
+  void _maybeSpawn(double dt) {
+    final next = nextFurniture;
+    if (next == null) return;
+    _spawnClock += dt;
+    final onBoard = board.pieces.length;
+    final due = onBoard == 0
+        ? _spawnClock >= 2.5
+        : onBoard < 2 && _spawnClock >= stage.spawnEvery;
+    if (!due) return;
+    final spawned = _service.spawnPiece(board, next);
+    if (spawned == null) return; // no room yet, try again next frame
+    final (piece, removed) = spawned;
+    dropped++;
+    _spawnClock = 0;
+    for (final r in removed) {
+      pops.add(PopFx(r.tile.color, r.tile.special, r.row, r.col, crushed: true));
+    }
+    _setOffset(piece.id, -(piece.h + 0.5), 0, 6);
+    floats.add(FloatText('${FurnitureInfo.of(next).name} 등장!', 0.6, piece.col + piece.w / 2));
+    hint = null;
+    selected = null;
+    _swapped = {};
+    _combo = 0;
+    _needGravity = true;
+    _phase = PuzzlePhase.settle;
+  }
+
+  // ------------------------------------------------------------- the end
+
+  void _finish(PuzzleResult result) {
+    if (_phase == PuzzlePhase.ended) return;
+    _phase = PuzzlePhase.ended;
+    _result = result;
+    selected = null;
+    hint = null;
+    _endDelay = result == PuzzleResult.cleared ? 1.1 : 0.6;
+    if (result == PuzzleResult.cleared) {
+      reward = game.stageCleared(stage, List.of(collected), timeLeft.ceil());
+    }
+    notifyListeners();
+  }
+
+  /// Goes straight to the result card (tests, and taps during the delay).
+  void skipToResult() {
+    if (_phase == PuzzlePhase.ended) {
+      _showResult = true;
+      notifyListeners();
+    }
+  }
+
+  void pause() {
+    if (_phase == PuzzlePhase.ended || _paused) return;
+    _paused = true;
+    notifyListeners();
+  }
+
+  void resume() {
+    if (!_paused) return;
+    _paused = false;
+    notifyListeners();
+  }
+
+  /// Quit from the pause menu: counts as a failed job.
+  void giveUp() {
+    _paused = false;
+    _finish(PuzzleResult.failed);
+    _showResult = true;
+    notifyListeners();
+  }
+
+  // -------------------------------------------------------------- testing
+
+  /// Skips the countdown (used by tests).
+  @visibleForTesting
+  void startNow() {
+    readyLeft = 0;
+    _phase = PuzzlePhase.idle;
+    notifyListeners();
+  }
+}

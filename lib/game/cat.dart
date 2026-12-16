@@ -2,9 +2,12 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../core/models/catalog.dart';
 import 'furniture.dart';
 import 'house_geometry.dart';
 import 'room.dart';
+
+export '../core/models/catalog.dart' show CatBreed;
 
 enum CatMode {
   idle,
@@ -25,8 +28,9 @@ enum CatFace { normal, happy, surprised, sleepy, blink }
 
 /// A small floating effect (heart, dust puff) drawn near the cat.
 class CatParticle {
-  CatParticle(this.kind, this.pos, this.vel, this.life);
-  final String kind; // 'heart' | 'dust' | 'z'
+  CatParticle(this.kind, this.pos, this.vel, this.life, {this.label});
+  final String kind; // 'heart' | 'dust' | 'z' | 'coin'
+  final String? label;
   Offset pos;
   Offset vel;
   double life;
@@ -36,9 +40,26 @@ class CatParticle {
 /// The cat living in the house: a small state machine that wanders,
 /// climbs onto furniture, naps, and can be picked up and dropped.
 class Cat {
-  Cat({math.Random? random}) : _rng = random ?? math.Random();
+  Cat({
+    this.id = 0,
+    this.breed = CatBreed.cheese,
+    math.Random? random,
+    Offset? start,
+  }) : _rng = random ?? math.Random() {
+    if (start != null) {
+      pos = start;
+      _target = start;
+    }
+  }
 
   final math.Random _rng;
+
+  /// Which owned cat this is (0 for a sample cat).
+  final int id;
+  final CatBreed breed;
+
+  /// Lets the house keep two cats off the same seat.
+  bool Function(PlacedFurniture item)? isSpotTaken;
 
   CatMode mode = CatMode.idle;
   double _modeTime = 0;
@@ -233,12 +254,15 @@ class Cat {
       }
     }
     if (best != null) return (best, g.catSpotOf(best));
-    final gp = _clampFloor(g.screenToFloor(feet));
+    final gp = _clampFloor(g.screenToFloor(feet), room);
     return (null, g.floorToScreen(gp));
   }
 
-  static Offset _clampFloor(Offset gp) => Offset(
-      gp.dx.clamp(0.35, Room.cols - 0.35), gp.dy.clamp(0.25, Room.rows - 0.2));
+  static Offset _clampFloor(Offset gp, Room room) => Offset(
+      gp.dx.clamp(0.35, room.cols - 0.35), gp.dy.clamp(0.25, room.rows - 0.2));
+
+  /// Puts the cat back on the floor if the room changed size under it.
+  void keepInside(Room room) => pos = _clampFloor(pos, room);
 
   void drop(HouseGeometry g, Room room) {
     if (mode != CatMode.held) return;
@@ -301,8 +325,8 @@ class Cat {
       if (!stillThere) {
         _from = anchor;
         final gp = g.screenToFloor(anchor);
-        pos = Offset(gp.dx.clamp(0.35, Room.cols - 0.35),
-            gp.dy.clamp(0.25, Room.rows - 0.2));
+        pos = Offset(gp.dx.clamp(0.35, room.cols - 0.35),
+            gp.dy.clamp(0.25, room.rows - 0.2));
         perch = null;
         _landOnFloor = true;
         _to = g.floorToScreen(pos);
@@ -358,8 +382,8 @@ class Cat {
           _from = anchor;
           pos = Offset(
             (item.cell.x + item.spec.cols / 2 + _rand(-0.6, 0.6))
-                .clamp(0.35, Room.cols - 0.35),
-            (item.depth + 0.45).clamp(0.25, Room.rows - 0.2),
+                .clamp(0.35, room.cols - 0.35),
+            (item.depth + 0.45).clamp(0.25, room.rows - 0.2),
           );
           _to = g.floorToScreen(pos);
           facing = _to.dx >= _from.dx ? 1 : -1;
@@ -470,13 +494,15 @@ class Cat {
 
   void _decide(HouseGeometry g, Room room) {
     final roll = _rng.nextDouble();
-    final spots = room.catSpots;
+    final spots = room.catSpots
+        .where((p) => !(isSpotTaken?.call(p) ?? false))
+        .toList();
     if (spots.isNotEmpty && roll < 0.32) {
       final item = spots[_rng.nextInt(spots.length)];
       _approachItem = item;
       _target = Offset(
-        (item.cell.x + item.spec.cols / 2).clamp(0.35, Room.cols - 0.35),
-        (item.depth + 0.35).clamp(0.25, Room.rows - 0.2),
+        (item.cell.x + item.spec.cols / 2).clamp(0.35, room.cols - 0.35),
+        (item.depth + 0.35).clamp(0.25, room.rows - 0.2),
       );
       if (_planPath(room)) {
         _setMode(CatMode.approach);
@@ -491,8 +517,8 @@ class Cat {
     }
     // Wander to a free spot on the floor that can be reached.
     for (var i = 0; i < 12; i++) {
-      final x = _rand(0.5, Room.cols - 0.5);
-      final y = _rand(0.4, Room.rows - 0.3);
+      final x = _rand(0.5, room.cols - 0.5);
+      final y = _rand(0.4, room.rows - 0.3);
       if (room.cellBlocked(x.floor(), y.floor())) continue;
       _target = Offset(x, y);
       if (_planPath(room)) {
@@ -508,12 +534,12 @@ class Cat {
   bool _planPath(Room room) {
     _path.clear();
     final start = (
-      pos.dx.floor().clamp(0, Room.cols - 1),
-      pos.dy.floor().clamp(0, Room.rows - 1)
+      pos.dx.floor().clamp(0, room.cols - 1),
+      pos.dy.floor().clamp(0, room.rows - 1)
     );
     final goal = (
-      _target.dx.floor().clamp(0, Room.cols - 1),
-      _target.dy.floor().clamp(0, Room.rows - 1)
+      _target.dx.floor().clamp(0, room.cols - 1),
+      _target.dy.floor().clamp(0, room.rows - 1)
     );
     if (room.cellBlocked(goal.$1, goal.$2)) return false;
     final prev = <(int, int), (int, int)>{};
@@ -524,7 +550,7 @@ class Cat {
       final c = queue.removeAt(0);
       for (final d in const [(1, 0), (-1, 0), (0, 1), (0, -1)]) {
         final n = (c.$1 + d.$1, c.$2 + d.$2);
-        if (n.$1 < 0 || n.$2 < 0 || n.$1 >= Room.cols || n.$2 >= Room.rows) continue;
+        if (n.$1 < 0 || n.$2 < 0 || n.$1 >= room.cols || n.$2 >= room.rows) continue;
         if (seen.contains(n) || room.cellBlocked(n.$1, n.$2)) continue;
         seen.add(n);
         prev[n] = c;

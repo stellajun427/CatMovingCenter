@@ -3,54 +3,54 @@ import 'dart:math' as math;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../app/palette.dart';
-import '../game/cat.dart';
-import '../painters/cat_art.dart';
-import '../painters/scenery_art.dart';
-import 'home_screen.dart';
+import '../../app/game_scope.dart';
+import '../../app/pages.dart';
+import '../../app/palette.dart';
+import '../../game/cat.dart';
+import '../../painters/cat_art.dart';
+import '../../painters/scenery_art.dart';
+import '../controllers/main_controller.dart';
 
-/// Start screen: logo and a cat peeking out of a moving box. Tap to start.
-class TitleScreen extends StatefulWidget {
-  const TitleScreen({super.key, this.animate = true});
-
-  final bool animate;
+/// 메인 페이지: logo and a cat peeking out of a moving box. Tap to start.
+class MainPage extends StatefulWidget {
+  const MainPage({super.key});
 
   @override
-  State<TitleScreen> createState() => _TitleScreenState();
+  State<MainPage> createState() => _MainPageState();
 }
 
-class _TitleScreenState extends State<TitleScreen> with SingleTickerProviderStateMixin {
+class _MainPageState extends State<MainPage> with SingleTickerProviderStateMixin {
+  final MainController _controller = MainController();
   Ticker? _ticker;
-  double _time = 0;
-  bool _leaving = false;
 
   @override
-  void initState() {
-    super.initState();
-    if (widget.animate) {
-      _ticker = createTicker((e) => setState(() => _time = e.inMicroseconds / 1e6))..start();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_ticker == null && GameScope.read(context).runTimers) {
+      _ticker = createTicker(_controller.tick)..start();
     }
   }
 
   @override
   void dispose() {
     _ticker?.dispose();
+    _controller.dispose();
     super.dispose();
   }
 
   void _start() {
-    if (_leaving) return;
-    _leaving = true;
-    Navigator.of(context).pushReplacement(PageRouteBuilder(
-      transitionDuration: const Duration(milliseconds: 450),
-      pageBuilder: (_, a, b) => HomeScreen(animate: widget.animate),
-      transitionsBuilder: (_, a, b, child) => FadeTransition(opacity: a, child: child),
-    ));
+    if (_controller.requestStart()) AppNav.toHome(context);
   }
 
   @override
   Widget build(BuildContext context) {
-    final blink = (math.sin(_time * 4) + 1) / 2;
+    return ListenableBuilder(
+      listenable: _controller,
+      builder: (context, _) => _build(context, _controller.time, _controller.blink),
+    );
+  }
+
+  Widget _build(BuildContext context, double time, double blink) {
     return Scaffold(
       body: GestureDetector(
         key: const ValueKey('title-tap'),
@@ -59,13 +59,13 @@ class _TitleScreenState extends State<TitleScreen> with SingleTickerProviderStat
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Positioned.fill(child: CustomPaint(painter: _TitlePainter(_time))),
+            Positioned.fill(child: CustomPaint(painter: _TitlePainter(time))),
             SafeArea(
               child: Column(
                 children: [
                   const Spacer(flex: 2),
                   Transform.rotate(
-                    angle: math.sin(_time * 1.5) * 0.02,
+                    angle: math.sin(time * 1.5) * 0.02,
                     child: const _Logo(),
                   ),
                   const Spacer(flex: 5),

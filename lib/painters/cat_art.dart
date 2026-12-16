@@ -4,6 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app/palette.dart';
 import '../game/cat.dart';
+import 'cat_look.dart';
+
+export 'cat_look.dart';
 
 /// Draws the chibi cream-tabby cat with vector shapes.
 ///
@@ -13,6 +16,24 @@ class CatArt {
   CatArt._();
 
   static final _fill = Paint()..style = PaintingStyle.fill;
+
+  /// Coat being drawn right now.
+  static CatLook _k = CatLook.cheese;
+  static Color get _stripe => _k.stripe ?? const Color(0x00000000);
+
+  /// Calico patches: blobs clipped to [area] (an oval body part).
+  static void _patches(Canvas c, Rect area, List<(Offset, double, int)> spots) {
+    if (!_k.patches) return;
+    c.save();
+    c.clipPath(Path()..addOval(area));
+    for (final (o, r, which) in spots) {
+      _fill.color = which == 0 ? CatLook.patchOrange : CatLook.patchDark;
+      c.drawCircle(o, r, _fill);
+    }
+    c.restore();
+    c.drawOval(area, _line);
+  }
+
   static final _line = Paint()
     ..style = PaintingStyle.stroke
     ..strokeCap = StrokeCap.round
@@ -31,7 +52,9 @@ class CatArt {
     double swing = 0,
     double squash = 0,
     double hop = 0,
+    CatLook look = CatLook.cheese,
   }) {
+    _k = look;
     final u = size / 100;
     canvas.save();
     canvas.translate(anchor.dx, anchor.dy - hop * 22 * u);
@@ -85,7 +108,10 @@ class CatArt {
 
   /// Just the head, for the title screen (origin = head centre).
   static void drawHead(Canvas canvas, Offset center, double radius,
-      {CatFace face = CatFace.normal, double tilt = 0}) {
+      {CatFace face = CatFace.normal,
+      double tilt = 0,
+      CatLook look = CatLook.cheese}) {
+    _k = look;
     final u = radius / 27;
     canvas.save();
     canvas.translate(center.dx, center.dy);
@@ -138,7 +164,7 @@ class CatArt {
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = 8
-      ..color = Palette.catFur;
+      ..color = _k.tail;
     c.drawPath(path, outline);
     c.drawPath(path, fur);
   }
@@ -163,7 +189,7 @@ class CatArt {
 
     final legLen = jumping ? 25.0 : 22.0;
     // Far legs (slightly darker, behind the body).
-    final far = Color.lerp(Palette.catFur, Palette.catStripe, 0.35)!;
+    final far = Color.lerp(_k.legs, _k.stripe ?? Palette.outline, _k.stripe == null ? 0.12 : 0.35)!;
     _leg(c, Offset(-18, -22 + bob), legLen - lift(math.pi), far,
         angle: jumping ? 0.6 : swingX(math.pi));
     _leg(c, Offset(16, -22 + bob), legLen - lift(0), far,
@@ -172,9 +198,10 @@ class CatArt {
     // Body.
     final body = Rect.fromCenter(
         center: Offset(-4, -32 + bob), width: 64, height: 36);
-    _oval(c, body, Palette.catFur);
+    _oval(c, body, _k.fur);
+    _patches(c, body, const [(Offset(-22, -42), 13.0, 0), (Offset(10, -26), 10.0, 1)]);
     // Belly.
-    _fill.color = Palette.catBelly;
+    _fill.color = _k.belly;
     c.drawOval(
         Rect.fromCenter(center: Offset(0, -22 + bob), width: 40, height: 14),
         _fill);
@@ -183,15 +210,15 @@ class CatArt {
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = 4
-      ..color = Palette.catStripe;
+      ..color = _stripe;
     for (final x in [-20.0, -9.0, 2.0]) {
       c.drawLine(Offset(x, -49 + bob), Offset(x - 3, -40 + bob), stripe);
     }
 
     // Near legs.
-    _leg(c, Offset(-26, -22 + bob), legLen - lift(0), Palette.catFur,
+    _leg(c, Offset(-26, -22 + bob), legLen - lift(0), _k.legs,
         angle: jumping ? 0.7 : swingX(0));
-    _leg(c, Offset(10, -22 + bob), legLen - lift(math.pi), Palette.catFur,
+    _leg(c, Offset(10, -22 + bob), legLen - lift(math.pi), _k.legs,
         angle: jumping ? -0.7 : swingX(math.pi));
 
     _head(c, Offset(24, -58 + bob), 27, face, 0.22);
@@ -208,36 +235,34 @@ class CatArt {
           ..quadraticBezierTo(14, -1, 24 + tailFlick, -6));
     // Haunch.
     _oval(c, Rect.fromCenter(center: const Offset(-14, -16), width: 36, height: 30),
-        Palette.catFur);
+        _k.fur);
     // Body.
-    _oval(
-        c,
-        Rect.fromCenter(
-            center: Offset(-2, -32 + breathe), width: 46, height: 50),
-        Palette.catFur);
-    _fill.color = Palette.catBelly;
+    final sitBody = Rect.fromCenter(
+        center: Offset(-2, -32 + breathe), width: 46, height: 50);
+    _oval(c, sitBody, _k.fur);
+    _patches(c, sitBody, [(Offset(-18, -46 + breathe), 14.0, 0)]);
+    _fill.color = _k.belly;
     c.drawOval(
         Rect.fromCenter(center: Offset(6, -28 + breathe), width: 22, height: 34),
         _fill);
     // Front paws.
-    _leg(c, const Offset(4, -20), 20, Palette.catFur, width: 11);
-    _leg(c, const Offset(15, -20), 20, Palette.catFur, width: 11);
+    _leg(c, const Offset(4, -20), 20, _k.legs, width: 11);
+    _leg(c, const Offset(15, -20), 20, _k.legs, width: 11);
     _head(c, Offset(8, -68 + breathe), 27, face, 0.12);
   }
 
   static void _sleep(Canvas c, double time) {
     final breathe = math.sin(time * 1.6) * 1.4;
     // Body loaf.
-    _oval(
-        c,
-        Rect.fromCenter(
-            center: Offset(-6, -17 - breathe / 2), width: 70, height: 32 + breathe),
-        Palette.catFur);
+    final loaf = Rect.fromCenter(
+        center: Offset(-6, -17 - breathe / 2), width: 70, height: 32 + breathe);
+    _oval(c, loaf, _k.fur);
+    _patches(c, loaf, const [(Offset(-30, -26), 14.0, 0), (Offset(-4, -32), 10.0, 1)]);
     final stripe = Paint()
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = 4
-      ..color = Palette.catStripe;
+      ..color = _stripe;
     for (final x in [-26.0, -15.0, -4.0]) {
       c.drawLine(Offset(x, -31 - breathe), Offset(x - 2, -24 - breathe), stripe);
     }
@@ -262,20 +287,21 @@ class CatArt {
           ..moveTo(0, 74)
           ..quadraticBezierTo(4 + math.sin(time * 3) * 6, 92, 14, 102));
     // Hind legs.
-    _leg(c, const Offset(-10, 70), 20, Palette.catFur,
+    _leg(c, const Offset(-10, 70), 20, _k.legs,
         angle: splayed ? 0.9 : 0.15 + kick);
-    _leg(c, const Offset(10, 70), 20, Palette.catFur,
+    _leg(c, const Offset(10, 70), 20, _k.legs,
         angle: splayed ? -0.9 : -0.15 - kick);
     // Body dangling.
-    _oval(c, Rect.fromCenter(center: const Offset(0, 54), width: 38, height: 48),
-        Palette.catFur);
-    _fill.color = Palette.catBelly;
+    const hang = Rect.fromLTRB(-19, 30, 19, 78);
+    _oval(c, hang, _k.fur);
+    _patches(c, hang, const [(Offset(-14, 44), 11.0, 0), (Offset(14, 66), 9.0, 1)]);
+    _fill.color = _k.belly;
     c.drawOval(Rect.fromCenter(center: const Offset(0, 58), width: 22, height: 30),
         _fill);
     // Front paws.
-    _leg(c, const Offset(-12, 40), 18, Palette.catFur,
+    _leg(c, const Offset(-12, 40), 18, _k.legs,
         width: 10, angle: splayed ? 1.2 : 0.35 - kick);
-    _leg(c, const Offset(12, 40), 18, Palette.catFur,
+    _leg(c, const Offset(12, 40), 18, _k.legs,
         width: 10, angle: splayed ? -1.2 : -0.35 + kick);
     _head(c, const Offset(0, 22), 26, face, 0);
   }
@@ -293,7 +319,7 @@ class CatArt {
         ..quadraticBezierTo(o.dx + side * r * 0.34, o.dy - r * 1.0,
             o.dx + side * r * 0.12, o.dy - r * 0.78)
         ..close();
-      _blob(c, ear, Palette.catFur);
+      _blob(c, ear, _k.ear);
       final inner = Path()
         ..moveTo(o.dx + side * r * 0.72, o.dy - r * 0.5)
         ..quadraticBezierTo(o.dx + side * r * 0.8, o.dy - r * 0.98,
@@ -301,26 +327,30 @@ class CatArt {
         ..quadraticBezierTo(o.dx + side * r * 0.4, o.dy - r * 0.85,
             o.dx + side * r * 0.32, o.dy - r * 0.72)
         ..close();
-      _fill.color = Palette.catInnerEar;
+      _fill.color = _k.innerEar;
       c.drawPath(inner, _fill);
     }
     // Head (slightly wide, squishy).
     _oval(
         c,
         Rect.fromCenter(center: o, width: r * 2.15, height: r * 1.85),
-        Palette.catFur);
+        _k.fur);
+    _patches(c, Rect.fromCenter(center: o, width: r * 2.15, height: r * 1.85), [
+      (o + Offset(-r * 0.75, -r * 0.6), r * 0.62, 0),
+      (o + Offset(r * 0.85, -r * 0.55), r * 0.5, 1),
+    ]);
     // Forehead stripes.
     final stripe = Paint()
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = 3.6
-      ..color = Palette.catStripe;
+      ..color = _stripe;
     for (final dx in [-0.28, 0.0, 0.28]) {
       c.drawLine(Offset(o.dx + fx + dx * r, o.dy - r * 0.86),
           Offset(o.dx + fx + dx * r * 0.85, o.dy - r * 0.6), stripe);
     }
     // Muzzle.
-    _fill.color = Palette.catBelly;
+    _fill.color = _k.muzzle;
     c.drawOval(
         Rect.fromCenter(
             center: Offset(o.dx + fx, o.dy + r * 0.38),
@@ -341,12 +371,12 @@ class CatArt {
     // Eyes.
     final eyeY = o.dy + r * 0.02;
     final eyeDx = r * 0.4;
-    final dark = Paint()..color = Palette.catEye;
+    final dark = Paint()..color = _k.eye;
     final stroke = Paint()
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = 3.4
-      ..color = Palette.catEye;
+      ..color = _k.eye;
     for (final side in [-1.0, 1.0]) {
       final e = Offset(o.dx + fx + side * eyeDx, eyeY);
       switch (face) {

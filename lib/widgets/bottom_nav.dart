@@ -3,13 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import '../app/palette.dart';
 import 'chunky_button.dart';
 
-/// Bottom navigation: 가구 (25%) · 이사 시작! (50%) · 상점 (25%).
+/// Bottom navigation: 가구 (25%) · 이사 시작! (50%) · 고양이 (25%).
 class BottomNav extends StatelessWidget {
   const BottomNav({
     super.key,
     required this.onFurniture,
     required this.onMove,
-    required this.onShop,
+    required this.onCats,
     this.furnitureOpen = false,
   });
 
@@ -17,7 +17,7 @@ class BottomNav extends StatelessWidget {
 
   final VoidCallback onFurniture;
   final VoidCallback onMove;
-  final VoidCallback onShop;
+  final VoidCallback onCats;
   final bool furnitureOpen;
 
   @override
@@ -70,11 +70,11 @@ class BottomNav extends StatelessWidget {
             Expanded(
               flex: 1,
               child: ChunkyButton(
-                key: const ValueKey('nav-shop'),
+                key: const ValueKey('nav-cats'),
                 color: Palette.pink,
                 shadow: Palette.pinkShadow,
-                onTap: onShop,
-                child: const _NavLabel(icon: Icons.storefront_rounded, label: '상점'),
+                onTap: onCats,
+                child: const _NavLabel(icon: Icons.pets_rounded, label: '고양이'),
               ),
             ),
           ],

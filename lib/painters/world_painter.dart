@@ -36,10 +36,12 @@ class DragGhost {
 /// Everything the scene painter needs. The home screen updates it in place,
 /// so the scene can repaint every frame without rebuilding any widgets.
 class WorldScene {
-  WorldScene({required this.room, required this.cat});
+  WorldScene({required this.room, required this.cats});
 
-  final Room room;
-  final Cat cat;
+  Room room;
+
+  /// Cats living in the house (up to three).
+  final List<Cat> cats;
   HouseGeometry? geometry;
   double time = 0;
   bool editMode = false;
@@ -56,7 +58,7 @@ class WorldPainter extends CustomPainter {
 
   HouseGeometry get geometry => scene.geometry!;
   Room get room => scene.room;
-  Cat get cat => scene.cat;
+  List<Cat> get cats => scene.cats;
   double get time => scene.time;
   bool get editMode => scene.editMode;
   int? get selectedId => scene.selectedId;
@@ -70,29 +72,37 @@ class WorldPainter extends CustomPainter {
     SceneryArt.draw(canvas, size, time, horizon: horizon);
     HouseArt.drawBack(canvas, g, time, showGrid: editMode);
 
-    // Interleave furniture and cat by depth.
+    // Interleave furniture and cats by depth.
     canvas.save();
     canvas.clipRect(Rect.fromLTRB(
         g.interior.left, g.interior.top, g.interior.right, g.interior.bottom + 2));
     final items = room.drawOrder.where((p) => p.id != ghost?.hiddenId).toList();
-    var catDrawn = false;
-    final catOnItem = cat.drawnOn;
-    final catFree = cat.isHeld || cat.mode == CatMode.falling;
+    bool isFree(Cat c) => c.isHeld || c.mode == CatMode.falling;
+    final floorCats = cats.where((c) => !isFree(c) && c.drawnOn == null).toList()
+      ..sort((a, b) => a.depth.compareTo(b.depth));
+    final drawn = <Cat>{};
 
-    void drawCat() {
-      if (catDrawn || catFree) return;
-      _drawCat(canvas);
-      catDrawn = true;
+    void drawCat(Cat c) {
+      if (drawn.add(c)) _drawCat(canvas, c);
     }
 
     for (final item in items) {
-      if (catOnItem == null && !item.spec.flat && item.depth > cat.depth) {
-        drawCat();
+      if (!item.spec.flat) {
+        for (final c in floorCats) {
+          if (c.depth < item.depth) drawCat(c);
+        }
       }
       _drawItem(canvas, item);
-      if (catOnItem != null && catOnItem.id == item.id) drawCat();
+      for (final c in cats) {
+        if (!isFree(c) && c.drawnOn?.id == item.id) drawCat(c);
+      }
     }
-    drawCat();
+    for (final c in floorCats) {
+      drawCat(c);
+    }
+    for (final c in cats) {
+      if (!isFree(c)) drawCat(c);
+    }
     canvas.restore();
 
     HouseArt.drawFront(canvas, g);
@@ -114,7 +124,8 @@ class WorldPainter extends CustomPainter {
 
     if (ghost != null) _drawGhost(canvas, ghost!);
 
-    if (cat.isHeld) {
+    for (final cat in cats) {
+      if (!cat.isHeld) continue;
       // Show where the cat will land.
       final (spot, point) = cat.landingFor(g, room);
       final w = g.catSize * (spot != null ? 0.9 : 0.75);
@@ -130,9 +141,15 @@ class WorldPainter extends CustomPainter {
               ..color = Colors.white.withValues(alpha: 0.9));
       }
     }
-    if (catFree) _drawCat(canvas);
-    _drawParticles(canvas);
-    _drawBubble(canvas);
+    for (final cat in cats) {
+      if (isFree(cat)) _drawCat(canvas, cat);
+    }
+    for (final cat in cats) {
+      _drawParticles(canvas, cat);
+    }
+    for (final cat in cats) {
+      _drawBubble(canvas, cat);
+    }
   }
 
   void _drawItem(Canvas canvas, PlacedFurniture item) {
@@ -141,7 +158,7 @@ class WorldPainter extends CustomPainter {
         time: time);
   }
 
-  void _drawCat(Canvas canvas) {
+  void _drawCat(Canvas canvas, Cat cat) {
     final k = cat.grabScale;
     if (k != 1) {
       canvas.save();
@@ -161,6 +178,7 @@ class WorldPainter extends CustomPainter {
       swing: cat.swing,
       squash: cat.squash,
       hop: cat.hop,
+      look: CatLook.of(cat.breed),
     );
     if (k != 1) canvas.restore();
   }
@@ -189,7 +207,7 @@ class WorldPainter extends CustomPainter {
     canvas.restore();
   }
 
-  void _drawParticles(Canvas canvas) {
+  void _drawParticles(Canvas canvas, Cat cat) {
     for (final p in cat.particles) {
       final t = p.age / p.life;
       final a = (1 - t).clamp(0.0, 1.0);
@@ -205,11 +223,18 @@ class WorldPainter extends CustomPainter {
           _text(canvas, 'z', p.pos, 13 + t * 6,
               Palette.textSoft.withValues(alpha: a), bold: true);
           break;
+        case 'coin':
+          final fade = t < 0.75 ? 1.0 : (1 - (t - 0.75) / 0.25);
+          final pos = p.pos + Offset(0, -8 * Curves.easeOut.transform(t.clamp(0.0, 1.0)));
+          _coin(canvas, pos - const Offset(14, 0), 7, fade);
+          _text(canvas, p.label ?? '', pos + const Offset(8, 0), 14,
+              Palette.yellowShadow.withValues(alpha: fade), bold: true, outline: fade);
+          break;
       }
     }
   }
 
-  void _drawBubble(Canvas canvas) {
+  void _drawBubble(Canvas canvas, Cat cat) {
     final text = cat.bubble;
     if (text == null) return;
     final s = geometry.catSize;
@@ -259,8 +284,38 @@ class WorldPainter extends CustomPainter {
     c.drawPath(path, Paint()..color = color);
   }
 
+  /// A small gold coin.
+  static void _coin(Canvas c, Offset p, double r, double alpha) {
+    c.drawCircle(p, r, Paint()..color = Palette.yellow.withValues(alpha: alpha));
+    c.drawCircle(
+        p,
+        r,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6
+          ..color = Palette.outline.withValues(alpha: alpha));
+    c.drawCircle(p, r * 0.45,
+        Paint()..color = Palette.yellowShadow.withValues(alpha: alpha * 0.8));
+  }
+
   static void _text(Canvas c, String s, Offset p, double size, Color color,
-      {bool bold = false}) {
+      {bool bold = false, double outline = 0}) {
+    if (outline > 0) {
+      final back = TextPainter(
+        text: TextSpan(
+            text: s,
+            style: TextStyle(
+                fontSize: size,
+                fontWeight: FontWeight.w900,
+                foreground: Paint()
+                  ..style = PaintingStyle.stroke
+                  ..strokeWidth = 3.5
+                  ..strokeJoin = StrokeJoin.round
+                  ..color = Colors.white.withValues(alpha: outline))),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      back.paint(c, p - Offset(back.width / 2, back.height / 2));
+    }
     final tp = TextPainter(
       text: TextSpan(
           text: s,

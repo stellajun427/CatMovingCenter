@@ -3,11 +3,10 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'furniture.dart';
-import 'room.dart';
 
 /// Screen-space layout of the house, computed from the space available.
 ///
-/// Floor positions are in grid units: x in 0..[Room.cols], y in 0..[Room.rows]
+/// Floor positions are in grid units: x in 0..[cols], y in 0..[rows]
 /// (y = 0 is where the floor meets the back wall, y = rows is the front edge).
 class HouseGeometry {
   HouseGeometry._({
@@ -18,9 +17,11 @@ class HouseGeometry {
     required this.interior,
     required this.backWall,
     required this.floor,
+    required this.cols,
+    required this.rows,
   });
 
-  factory HouseGeometry.fit(Rect area) {
+  factory HouseGeometry.fit(Rect area, {int cols = 8, int rows = 5}) {
     // House proportions: total height (roof + body) is 1.12 to 1.42 times
     // the width; a taller house gets a deeper floor.
     const minRatio = 1.12;
@@ -62,8 +63,14 @@ class HouseGeometry {
       interior: interior,
       backWall: backWall,
       floor: floor,
+      cols: cols,
+      rows: rows,
     );
   }
+
+  /// Floor size in cells.
+  final int cols;
+  final int rows;
 
   final Rect body;
   final Offset roofPeak;
@@ -73,8 +80,8 @@ class HouseGeometry {
   final Rect backWall;
   final Rect floor;
 
-  double get cellW => floor.width / Room.cols;
-  double get cellH => floor.height / Room.rows;
+  double get cellW => floor.width / cols;
+  double get cellH => floor.height / rows;
 
   /// Whole house including the roof, for hit testing.
   Rect get bounds => Rect.fromLTRB(
@@ -119,7 +126,7 @@ class HouseGeometry {
   }
 
   /// Size of the cat, in logical pixels (roughly its body length).
-  double get catSize => cellW * 1.7;
+  double get catSize => (cellW + floor.width / 8) / 2 * 1.7;
 
   /// Grid cell to snap a dragged item to, given where the finger is.
   /// [screen] is where the centre of the footprint should go.

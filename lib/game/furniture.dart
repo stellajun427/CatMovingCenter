@@ -1,13 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Kinds of sample furniture available in the 가구 tab.
-enum FurnitureKind { catTower, cushion, sofa, rug, plant, bookshelf }
+import '../core/models/catalog.dart';
+
+export '../core/models/catalog.dart' show FurnitureKind, FurnitureInfo;
 
 /// Static description of a furniture kind.
 class FurnitureSpec {
   const FurnitureSpec({
     required this.kind,
-    required this.name,
     required this.cols,
     required this.rows,
     required this.height,
@@ -17,7 +17,9 @@ class FurnitureSpec {
   });
 
   final FurnitureKind kind;
-  final String name;
+
+  /// Name shown to the player (same as in the puzzle).
+  String get name => FurnitureInfo.of(kind).name;
 
   /// Footprint on the floor grid, in cells.
   final int cols;
@@ -40,7 +42,6 @@ class FurnitureSpec {
   static const all = <FurnitureSpec>[
     FurnitureSpec(
       kind: FurnitureKind.catTower,
-      name: '캣타워',
       cols: 2,
       rows: 1,
       height: 2.8,
@@ -48,7 +49,6 @@ class FurnitureSpec {
     ),
     FurnitureSpec(
       kind: FurnitureKind.cushion,
-      name: '폭신 방석',
       cols: 2,
       rows: 1,
       height: 0.55,
@@ -57,7 +57,6 @@ class FurnitureSpec {
     ),
     FurnitureSpec(
       kind: FurnitureKind.sofa,
-      name: '하늘 소파',
       cols: 3,
       rows: 1,
       height: 1.7,
@@ -65,7 +64,6 @@ class FurnitureSpec {
     ),
     FurnitureSpec(
       kind: FurnitureKind.rug,
-      name: '보라 러그',
       cols: 3,
       rows: 2,
       height: 0,
@@ -73,23 +71,39 @@ class FurnitureSpec {
     ),
     FurnitureSpec(
       kind: FurnitureKind.plant,
-      name: '몬스테라 화분',
       cols: 1,
       rows: 1,
       height: 2.1,
     ),
     FurnitureSpec(
       kind: FurnitureKind.bookshelf,
-      name: '작은 책장',
       cols: 2,
       rows: 1,
       height: 2.2,
       catSpotHeight: 2.2,
     ),
+    FurnitureSpec(
+      kind: FurnitureKind.lamp,
+      cols: 1,
+      rows: 1,
+      height: 2.5,
+    ),
+    FurnitureSpec(
+      kind: FurnitureKind.catHouse,
+      cols: 2,
+      rows: 2,
+      height: 1.9,
+      catSpotHeight: 1.72,
+      catSpotSleeps: true,
+    ),
   ];
 
   static FurnitureSpec of(FurnitureKind kind) =>
       all.firstWhere((s) => s.kind == kind);
+
+  /// The specs in the same order as the furniture catalog (small to big).
+  static List<FurnitureSpec> get catalogOrder =>
+      [for (final k in FurnitureKind.values) of(k)];
 }
 
 /// A piece of furniture placed in the room.

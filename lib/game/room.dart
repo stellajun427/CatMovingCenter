@@ -2,19 +2,24 @@ import 'furniture.dart';
 
 /// The furniture layout of the house, on a simple floor grid.
 class Room {
-  Room() {
-    for (final spec in FurnitureSpec.all) {
-      _owned[spec.kind] = 1;
-    }
-    // A cosy starting room: a rug and a cushion are already set out.
-    place(FurnitureKind.rug, const Point(1, 2));
-    place(FurnitureKind.cushion, const Point(5, 3));
+  /// A room of [cols] x [rows] floor cells. [owned] is the player's
+  /// furniture count (shared with the save data, so it stays in sync).
+  Room({this.cols = 8, this.rows = 5, Map<FurnitureKind, int>? owned})
+      : _owned = owned ?? {for (final k in FurnitureKind.values) k: 1};
+
+  /// A cosy starting room: a rug and a cushion are already set out.
+  factory Room.sample() {
+    final r = Room();
+    r.place(FurnitureKind.rug, const Point(1, 2));
+    r.place(FurnitureKind.cushion, const Point(5, 3));
+    return r;
   }
 
-  static const cols = 8;
-  static const rows = 5;
+  /// Floor size in cells. It grows when the house is made bigger.
+  int cols;
+  int rows;
 
-  final Map<FurnitureKind, int> _owned = {};
+  final Map<FurnitureKind, int> _owned;
   final List<PlacedFurniture> placed = [];
   int _nextId = 1;
 
@@ -65,6 +70,36 @@ class Room {
   }
 
   void remove(PlacedFurniture item) => placed.remove(item);
+
+  /// Makes the floor bigger. Furniture keeps its cells (the room only grows).
+  void resize(int newCols, int newRows) {
+    cols = newCols;
+    rows = newRows;
+  }
+
+  /// Puts [kind] on the first free spot, front-middle first.
+  PlacedFurniture? placeAnywhere(FurnitureKind kind) {
+    final spec = FurnitureSpec.of(kind);
+    final mid = rows ~/ 2;
+    final order = <int>[mid];
+    for (var d = 1; d < rows; d++) {
+      order
+        ..add(mid - d)
+        ..add(mid + d);
+    }
+    for (final y in order) {
+      if (y < 0 || y + spec.rows > rows) continue;
+      for (var dx = 0; dx <= cols; dx++) {
+        for (final sign in [1, -1]) {
+          final x = (cols - spec.cols) ~/ 2 + dx * sign;
+          if (x < 0 || x + spec.cols > cols) continue;
+          final p = place(kind, Point(x, y));
+          if (p != null) return p;
+        }
+      }
+    }
+    return null;
+  }
 
   /// Furniture in draw order: rugs first, then back to front.
   List<PlacedFurniture> get drawOrder {

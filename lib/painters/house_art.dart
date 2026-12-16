@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app/palette.dart';
 import '../game/house_geometry.dart';
-import '../game/room.dart';
 
 /// The dollhouse: roof, frame and the cut-away room the cat lives in.
 class HouseArt {
@@ -103,11 +102,11 @@ class HouseArt {
       final gp = Paint()
         ..color = Colors.white.withValues(alpha: 0.55)
         ..strokeWidth = math.max(1.0, w * 0.004);
-      for (var x = 1; x < Room.cols; x++) {
+      for (var x = 1; x < g.cols; x++) {
         final sx = g.floor.left + x * g.cellW;
         _dashed(canvas, Offset(sx, g.floor.top), Offset(sx, g.floor.bottom), gp);
       }
-      for (var y = 1; y < Room.rows; y++) {
+      for (var y = 1; y < g.rows; y++) {
         final sy = g.floor.top + y * g.cellH;
         _dashed(canvas, Offset(g.floor.left, sy), Offset(g.floor.right, sy), gp);
       }
