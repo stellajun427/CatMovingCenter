@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:cat_moving_center/core/models/catalog.dart';
-import 'package:cat_moving_center/core/models/economy.dart';
 import 'package:cat_moving_center/core/models/save_data.dart';
 import 'package:cat_moving_center/core/models/stage_data.dart';
 import 'package:cat_moving_center/core/services/game_service.dart';
@@ -15,7 +14,7 @@ void main() {
   final s = SaveData.fresh('2026-12-16');
   check(svc.comfort(s) == 5, 'fresh comfort 5 (${svc.comfort(s)})');
   final pm = svc.housePerMinute(s);
-  // print('per minute $pm');
+  check(pm > 0, 'house earns gold');
   final paid = svc.earn(s, 60);
   check(s.gold == 6, 'earn 1 min -> 6 gold (${s.gold}, $paid)');
   final v1 = svc.dailyVisit(s, DateTime(2026, 12, 16, 9));

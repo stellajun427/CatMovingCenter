@@ -10,7 +10,6 @@ import '../../core/controllers/game_controller.dart';
 import '../../core/models/catalog.dart';
 import '../../core/models/economy.dart';
 import '../../core/models/save_data.dart';
-import '../../game/furniture.dart';
 import '../../game/house_geometry.dart';
 import '../../painters/world_painter.dart';
 import '../../widgets/bottom_nav.dart';

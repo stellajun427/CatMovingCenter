@@ -398,8 +398,7 @@ class PuzzleController extends ChangeNotifier {
 
   // -------------------------------------------------------------- testing
 
-  /// Skips the countdown (used by tests).
-  @visibleForTesting
+  /// Skips the countdown (tests, where no frame clock runs).
   void startNow() {
     readyLeft = 0;
     _phase = PuzzlePhase.idle;

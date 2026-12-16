@@ -11,6 +11,7 @@ import '../../core/models/catalog.dart';
 import '../../core/models/stage_data.dart';
 import '../../widgets/game_ui.dart';
 import '../controllers/puzzle_controller.dart';
+import '../models/board.dart';
 import '../models/puzzle_fx.dart';
 import '../widgets/board_painter.dart';
 
