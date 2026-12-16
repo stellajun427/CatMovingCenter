@@ -39,11 +39,22 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
     super.didChangeDependencies();
     if (_controller != null) return;
     final game = GameScope.read(context);
-    _controller = PuzzleController(game: game, stage: widget.stage);
+    _controller = PuzzleController(game: game, stage: widget.stage)
+      ..addListener(_buzz);
     if (game.runTimers) {
       _ticker = createTicker(_tick)..start();
     } else {
       c.startNow();
+    }
+  }
+
+  int _seenLoaded = 0;
+
+  /// A little buzz when a piece of furniture is loaded onto the truck.
+  void _buzz() {
+    if (c.collected.length > _seenLoaded) {
+      _seenLoaded = c.collected.length;
+      HapticFeedback.mediumImpact();
     }
   }
 
@@ -148,7 +159,8 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
                     ),
                   ],
                 ),
-                if (c.phase == PuzzlePhase.ready) _Countdown(left: c.readyLeft),
+                if (c.phase == PuzzlePhase.ready)
+                  _Countdown(left: c.readyLeft, tip: c.stage.number <= 2),
                 if (c.paused) ...[
                   const Positioned.fill(child: Scrim()),
                   Center(
@@ -342,8 +354,9 @@ class _Slot extends StatelessWidget {
 }
 
 class _Countdown extends StatelessWidget {
-  const _Countdown({required this.left});
+  const _Countdown({required this.left, this.tip = false});
   final double left;
+  final bool tip;
 
   @override
   Widget build(BuildContext context) {
@@ -354,9 +367,32 @@ class _Countdown extends StatelessWidget {
         child: Container(
           color: Colors.black.withValues(alpha: 0.15),
           child: Center(
-            child: Transform.scale(
-              scale: 1 + 0.2 * math.sin(k * math.pi),
-              child: _Banner(text: go ? '시작!' : '준비', color: go ? Palette.yellow : Palette.panel),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Transform.scale(
+                  scale: 1 + 0.2 * math.sin(k * math.pi),
+                  child: _Banner(text: go ? '시작!' : '준비', color: go ? Palette.yellow : Palette.panel),
+                ),
+                if (tip) ...[
+                  const SizedBox(height: 18),
+                  Container(
+                    key: const ValueKey('ready-tip'),
+                    margin: const EdgeInsets.symmetric(horizontal: 28),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: Palette.panel,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Palette.panelBorder, width: 2),
+                    ),
+                    child: Text(
+                      '블럭을 맞춰 가구를 빨간 점선 아래까지 내리면\n트럭에 실려요. 가구 3개를 실으면 이사 완료!',
+                      textAlign: TextAlign.center,
+                      style: gameText(14, weight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
         ),
