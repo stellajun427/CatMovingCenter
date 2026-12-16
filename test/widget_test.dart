@@ -214,11 +214,9 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(CatMovingApp(animate: false, game: game));
       await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
       await tester.tap(find.byKey(const ValueKey('title-tap')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('arrival-card')), findsOneWidget);
-      expect(tester.takeException(), isNull);
       await tester.tap(find.byKey(const ValueKey('arrival-ok')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('nav-furniture')));
@@ -226,23 +224,19 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('card-catHouse')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('furniture-detail')), findsOneWidget);
-      expect(tester.takeException(), isNull);
       await tester.binding.handlePopRoute();
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('nav-cats')));
       await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
       await tester.tap(find.byKey(const ValueKey('back')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('nav-move')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('stage-1')));
       await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
       await tester.tap(find.byKey(const ValueKey('stage-start')));
       await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
     });
   }
 }

@@ -205,8 +205,9 @@ class _StageDetail extends StatelessWidget {
         children: [
           Text('${stage.number}. ${stage.title}', style: gameText(20, weight: FontWeight.w900)),
           const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               const Icon(Icons.timer_rounded, size: 17, color: Palette.text),
               const SizedBox(width: 3),

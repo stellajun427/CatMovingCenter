@@ -215,11 +215,15 @@ class _CatRow extends StatelessWidget {
                   children: [
                     const CoinIcon(size: 13),
                     const SizedBox(width: 4),
-                    Text(
-                      perMinute == null
-                          ? '기본 ${cat.goldGain}/분 (보관 중엔 쉬어요)'
-                          : '${perMinute!.toStringAsFixed(1)}/분',
-                      style: gameText(12),
+                    Flexible(
+                      child: Text(
+                        perMinute == null
+                            ? '기본 ${cat.goldGain}/분 · 쉬는 중'
+                            : '${perMinute!.toStringAsFixed(1)}/분',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: gameText(12),
+                      ),
                     ),
                   ],
                 ),
@@ -228,7 +232,7 @@ class _CatRow extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           SizedBox(
-            width: 108,
+            width: 104,
             child: PillButton(
               key: ValueKey(action.key),
               label: action.label,

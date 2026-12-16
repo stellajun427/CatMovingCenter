@@ -338,8 +338,15 @@ class PageTopBar extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Text(title, style: gameText(22, weight: FontWeight.w900)),
-          const Spacer(),
-          ?trailing,
+          const SizedBox(width: 8),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: trailing == null
+                  ? null
+                  : FittedBox(fit: BoxFit.scaleDown, child: trailing),
+            ),
+          ),
         ],
       ),
     );

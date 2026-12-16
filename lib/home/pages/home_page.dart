@@ -166,12 +166,24 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
               right: 12,
               child: Row(
                 children: [
-                  GoldPill(gold: _game.gold, perMinute: _game.goldPerMinute),
-                  const Spacer(),
-                  _ExpandButton(
-                    cost: _game.nextHouseCost,
-                    canPay: (_game.nextHouseCost ?? 1 << 30) <= _game.gold,
-                    onTap: c.expandHouse,
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: GoldPill(gold: _game.gold, perMinute: _game.goldPerMinute),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: _ExpandButton(
+                        cost: _game.nextHouseCost,
+                        canPay: (_game.nextHouseCost ?? 1 << 30) <= _game.gold,
+                        onTap: c.expandHouse,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -393,8 +405,10 @@ class _CatStatCard extends StatelessWidget {
                   children: [
                     const CoinIcon(size: 16),
                     const SizedBox(width: 5),
-                    Text('골드 획득량 ${perMinute.toStringAsFixed(1)}/분',
-                        style: gameText(14, weight: FontWeight.w900)),
+                    Flexible(
+                      child: Text('골드 획득량 ${perMinute.toStringAsFixed(1)}/분',
+                          style: gameText(14, weight: FontWeight.w900)),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 2),
