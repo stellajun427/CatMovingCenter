@@ -1,0 +1,141 @@
+import '../../core/models/catalog.dart';
+
+/// Special blocks made by matching 4 or more.
+enum Special { none, lineH, lineV, bomb }
+
+/// A coloured block on the board.
+class Tile {
+  Tile(this.id, this.color, [this.special = Special.none]);
+  final int id;
+  int color;
+  Special special;
+}
+
+/// A piece of furniture on the board, taking [w] x [h] cells.
+class Piece {
+  Piece(this.id, this.kind, this.row, this.col)
+      : w = FurnitureInfo.of(kind).pw,
+        h = FurnitureInfo.of(kind).ph;
+
+  final int id;
+  final FurnitureKind kind;
+  final int w;
+  final int h;
+
+  /// Top-left cell.
+  int row;
+  int col;
+
+  int get bottom => row + h - 1;
+  bool covers(int r, int c) =>
+      r >= row && r < row + h && c >= col && c < col + w;
+}
+
+typedef Cell = (int, int); // (row, col)
+
+/// The match-3 board: a grid of blocks with furniture pieces mixed in.
+/// Row 0 is the top.
+class Board {
+  Board(this.cols, this.rows)
+      : _tiles = List.filled(cols * rows, null),
+        _pieceAt = List.filled(cols * rows, null);
+
+  final int cols;
+  final int rows;
+  final List<Tile?> _tiles;
+  final List<Piece?> _pieceAt;
+  final List<Piece> pieces = [];
+  int nextId = 1;
+
+  /// Furniture whose bottom edge reaches this row is collected
+  /// (the guide line sits under it, one cell above the bottom).
+  int get collectRow => rows - 2;
+
+  bool inside(int r, int c) => r >= 0 && c >= 0 && r < rows && c < cols;
+
+  Tile? tile(int r, int c) => inside(r, c) ? _tiles[r * cols + c] : null;
+  Piece? piece(int r, int c) => inside(r, c) ? _pieceAt[r * cols + c] : null;
+  bool isEmpty(int r, int c) =>
+      inside(r, c) && _tiles[r * cols + c] == null && _pieceAt[r * cols + c] == null;
+
+  void setTile(int r, int c, Tile? t) => _tiles[r * cols + c] = t;
+
+  Tile newTile(int color, [Special s = Special.none]) => Tile(nextId++, color, s);
+
+  void addPiece(Piece p) {
+    pieces.add(p);
+    _markPiece(p, p);
+  }
+
+  void removePiece(Piece p) {
+    pieces.remove(p);
+    _markPiece(p, null);
+  }
+
+  void movePiece(Piece p, int row) {
+    _markPiece(p, null);
+    p.row = row;
+    _markPiece(p, p);
+  }
+
+  void _markPiece(Piece p, Piece? v) {
+    for (var r = p.row; r < p.row + p.h; r++) {
+      for (var c = p.col; c < p.col + p.w; c++) {
+        if (inside(r, c)) _pieceAt[r * cols + c] = v;
+      }
+    }
+  }
+
+  /// A deep copy (for trying moves out).
+  Board copy() {
+    final b = Board(cols, rows)..nextId = nextId;
+    for (var i = 0; i < _tiles.length; i++) {
+      final t = _tiles[i];
+      if (t != null) b._tiles[i] = Tile(t.id, t.color, t.special);
+    }
+    for (final p in pieces) {
+      b.addPiece(Piece(p.id, p.kind, p.row, p.col));
+    }
+    return b;
+  }
+
+  /// Where each tile is, by id.
+  Map<int, Cell> tilePositions() {
+    final out = <int, Cell>{};
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        final t = _tiles[r * cols + c];
+        if (t != null) out[t.id] = (r, c);
+      }
+    }
+    return out;
+  }
+
+  Iterable<(Tile, int, int)> get allTiles sync* {
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        final t = _tiles[r * cols + c];
+        if (t != null) yield (t, r, c);
+      }
+    }
+  }
+
+  /// Text picture of the board for tests: digits are colours, letters are
+  /// furniture pieces, '.' is empty.
+  String dump() {
+    final b = StringBuffer();
+    for (var r = 0; r < rows; r++) {
+      for (var c = 0; c < cols; c++) {
+        final p = piece(r, c);
+        final t = tile(r, c);
+        b.write(p != null
+            ? String.fromCharCode(65 + p.id % 26)
+            : t == null
+                ? '.'
+                : '${t.color}');
+      }
+      b.writeln();
+    }
+    return b.toString();
+  }
+}
