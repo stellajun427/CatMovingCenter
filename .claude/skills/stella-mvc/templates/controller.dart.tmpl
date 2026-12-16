@@ -1,0 +1,33 @@
+import 'package:flutter/foundation.dart';
+import '../models/{{snake_name}}_model.dart';
+import '../services/{{snake_name}}_service.dart';
+
+class {{PascalName}}Controller extends ChangeNotifier {
+  final {{PascalName}}Service _service;
+
+  {{PascalName}}Controller({{{PascalName}}Service? service})
+      : _service = service ?? {{PascalName}}Service();
+
+  {{PascalName}}Model _state = const {{PascalName}}Model();
+  bool _isLoading = false;
+
+  {{PascalName}}Model get state => _state;
+  bool get isLoading => _isLoading;
+
+  Future<void> initialize() async {
+    _isLoading = true;
+    notifyListeners();
+
+    try {
+      _state = await _service.fetchInitialData();
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  void incrementCount() {
+    _state = _service.increment(_state);
+    notifyListeners();
+  }
+}

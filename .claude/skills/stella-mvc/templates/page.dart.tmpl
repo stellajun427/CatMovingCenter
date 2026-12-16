@@ -1,0 +1,59 @@
+import 'package:flutter/material.dart';
+import '../controllers/{{snake_name}}_controller.dart';
+
+class {{PascalName}}Page extends StatefulWidget {
+  const {{PascalName}}Page({super.key});
+
+  @override
+  State<{{PascalName}}Page> createState() => _{{PascalName}}PageState();
+}
+
+class _{{PascalName}}PageState extends State<{{PascalName}}Page> {
+  late final {{PascalName}}Controller _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = {{PascalName}}Controller()..initialize();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('{{PascalName}}'),
+      ),
+      body: Center(
+        child: ListenableBuilder(
+          listenable: _controller,
+          builder: (context, _) {
+            if (_controller.isLoading) {
+              return const CircularProgressIndicator();
+            }
+            return Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(_controller.state.title),
+                const SizedBox(height: 8),
+                Text(
+                  '${_controller.state.count}',
+                  style: Theme.of(context).textTheme.headlineMedium,
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: _controller.incrementCount,
+        child: const Icon(Icons.add),
+      ),
+    );
+  }
+}
