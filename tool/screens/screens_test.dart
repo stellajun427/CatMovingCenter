@@ -1,3 +1,6 @@
+// The page tour presses the system back button the same way widget tests do.
+// ignore_for_file: invalid_use_of_visible_for_testing_member, invalid_use_of_protected_member
+
 // Draws each page to a PNG so the art can be checked without a phone.
 // Run with: flutter test --update-goldens tool/screens
 // (Text shows as boxes here; only the drawing and layout matter.)
