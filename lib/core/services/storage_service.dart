@@ -39,29 +39,64 @@ class StorageService {
     return _file;
   }
 
-  /// The saved game, or null if there is none (or it can't be read).
+  /// Set when a save file exists but could not be read and could not be
+  /// moved aside: then nothing is written, so the old file is never lost.
+  bool _readOnly = false;
+
+  /// Saves run one after another, so two never write the side file at once.
+  Future<void> _queue = Future.value();
+
+  /// The saved game, or null if there is none.
+  ///
+  /// A file that exists but can't be read is renamed to
+  /// `save_game.broken-<time>.json` before a new game starts, so the old
+  /// progress is kept on the phone.
   Future<SaveData?> load() async {
+    final file = await _resolve();
+    if (file == null) return _decode(_memory);
     try {
-      final file = await _resolve();
-      final text = file == null
-          ? _memory
-          : (await file.exists() ? await file.readAsString() : null);
-      if (text == null || text.isEmpty) return null;
-      final json = jsonDecode(text);
-      if (json is! Map) return null;
-      return SaveData.fromJson(json.cast<String, Object?>());
+      if (!await file.exists()) return null;
     } catch (_) {
+      _readOnly = true;
       return null;
     }
+    try {
+      final data = _decode(await file.readAsString());
+      if (data != null) return data;
+    } catch (_) {
+      // Falls through to moving the file aside.
+    }
+    try {
+      final stamp = DateTime.now().millisecondsSinceEpoch;
+      await file.rename(file.path.replaceFirst('.json', '.broken-$stamp.json'));
+    } catch (_) {
+      _readOnly = true;
+    }
+    return null;
   }
 
-  Future<void> save(SaveData data) async {
+  static SaveData? _decode(String? text) {
+    if (text == null || text.isEmpty) return null;
+    final json = jsonDecode(text);
+    if (json is! Map) return null;
+    return SaveData.fromJson(json.cast<String, Object?>());
+  }
+
+  /// Writes [data] as it is right now. Saves are queued in order.
+  Future<void> save(SaveData data) {
     final text = jsonEncode(data.toJson());
+    final next = _queue.then((_) => _write(text));
+    _queue = next.catchError((Object _) {});
+    return next;
+  }
+
+  Future<void> _write(String text) async {
     final file = await _resolve();
     if (file == null) {
       _memory = text;
       return;
     }
+    if (_readOnly) return;
     // Write to a side file first so a crash never leaves half a save.
     final tmp = File('${file.path}.tmp');
     await tmp.writeAsString(text, flush: true);

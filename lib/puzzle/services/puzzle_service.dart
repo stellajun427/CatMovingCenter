@@ -313,8 +313,8 @@ class PuzzleService {
   /// furniture never gets stuck on a block nobody can match.
   static int dropNeed(Piece p) => 1;
 
-  /// Lets blocks and furniture fall into empty cells. Furniture drops when at
-  /// least half of the cells under it are empty (blocks still under it are
+  /// Lets blocks and furniture fall into empty cells. Furniture drops as soon
+  /// as [dropNeed] cells under it are empty (blocks still under it are
   /// pushed out), and never past the guide line. Returns how many rows each
   /// tile or piece fell, by id; pushed-out blocks go into [crushed].
   Map<int, int> gravity(Board b, {List<Removed>? crushed}) {

@@ -75,6 +75,9 @@ class GameController extends ChangeNotifier {
     final loaded = await _storage.load();
     _save = loaded ?? SaveData.fresh(dayKey(now));
     _room = _buildRoom(_save);
+    // Keep the save in step with what actually fits in the room, so comfort
+    // and luck count only furniture that is really there.
+    _syncPlaced();
     if (loaded != null) {
       _offlineGold = _service.earnOffline(_save, now.millisecondsSinceEpoch);
     }
@@ -111,9 +114,19 @@ class GameController extends ChangeNotifier {
   }
 
   /// Cats in the house earn gold (called every few seconds).
-  void payout([double seconds = Economy.payoutSeconds * 1.0]) {
+  void payout([double? seconds]) {
     if (!_ready) return;
-    lastPayout = _service.earn(_save, seconds);
+    final now = _clock();
+    final gap = (now.millisecondsSinceEpoch - _save.lastSeenMillis) / 1000.0;
+    if (seconds == null && gap > 30) {
+      // The app was asleep in the background and this timer fired late:
+      // pay the time away as offline gold instead of one small payout.
+      _offlineGold += _service.earnOffline(_save, now.millisecondsSinceEpoch);
+      _checkVisit(now);
+      _changed();
+      return;
+    }
+    lastPayout = _service.earn(_save, seconds ?? Economy.payoutSeconds.toDouble());
     _save.lastSeenMillis = _clock().millisecondsSinceEpoch;
     if (lastPayout.isNotEmpty) payoutSerial++;
     _changed();
@@ -127,6 +140,14 @@ class GameController extends ChangeNotifier {
   void offlineGoldShown() {
     _offlineGold = 0;
     notifyListeners();
+  }
+
+  /// Hands over the offline gold still to be announced, without notifying
+  /// (safe to call while widgets are being built).
+  int takeOfflineGold() {
+    final g = _offlineGold;
+    _offlineGold = 0;
+    return g;
   }
 
   // ------------------------------------------------------------ furniture

@@ -95,8 +95,7 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
             final target = dr.abs() >= dc.abs()
                 ? (sr + dr.sign, sc)
                 : (sr, sc + dc.sign);
-            c.dragTo(target);
-            HapticFeedback.selectionClick();
+            if (c.dragTo(target)) HapticFeedback.selectionClick();
           }
         },
         child: CustomPaint(

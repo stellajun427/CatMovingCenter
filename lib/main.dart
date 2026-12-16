@@ -55,12 +55,14 @@ class _CatMovingAppState extends State<CatMovingApp> with WidgetsBindingObserver
   void didChangeAppLifecycleState(AppLifecycleState state) {
     switch (state) {
       case AppLifecycleState.paused:
-      case AppLifecycleState.inactive:
       case AppLifecycleState.detached:
         _game.paused();
       case AppLifecycleState.resumed:
         _game.resumed();
+      case AppLifecycleState.inactive:
       case AppLifecycleState.hidden:
+        // Passed through on the way out and on the way back; marking the
+        // time here would wipe out the gold earned while away.
         break;
     }
   }

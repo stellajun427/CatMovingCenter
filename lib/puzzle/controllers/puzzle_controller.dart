@@ -199,10 +199,11 @@ class PuzzleController extends ChangeNotifier {
   }
 
   /// Finger slid onto another cell.
-  void dragTo(Cell cell) {
+  /// Returns true if the drag started a swap.
+  bool dragTo(Cell cell) {
     final s = selected;
-    if (!acceptsInput || s == null || s == cell) return;
-    if (_service.adjacent(s, cell)) trySwap(s, cell);
+    if (!acceptsInput || s == null || s == cell) return false;
+    return _service.adjacent(s, cell) && trySwap(s, cell);
   }
 
   bool trySwap(Cell a, Cell b) {
