@@ -104,6 +104,7 @@ void main() {
       if (i >= specials.length) break;
       if (r == 6 && !t.isBox) t.special = specials[i++];
     }
+    puzzle.c.tick(1 / 30); // repaint
     await shot(tester, '13_puzzle_boxes');
   });
 }
