@@ -170,6 +170,7 @@ void main() {
 
   testWidgets('moving job: pick a stage, see its furniture, start and give up', (tester) async {
     final game = await openHome(tester);
+    game.save.gold = 1000;
     await tester.tap(find.byKey(const ValueKey('nav-move')));
     await tester.pumpAndSettle();
     // Stage 2 is locked until stage 1 is cleared.
@@ -181,7 +182,6 @@ void main() {
     expect(find.byKey(const ValueKey('stage-detail')), findsOneWidget);
     expect(find.text('오늘 옮길 가구'), findsOneWidget);
     // A new furniture list costs stage x 20 gold.
-    game.save.gold = 1000;
     await tester.tap(find.byKey(const ValueKey('stage-refresh')));
     await tester.pumpAndSettle();
     expect(game.gold, 980);
