@@ -21,13 +21,37 @@ class StageController extends ChangeNotifier {
   bool select(StageDef stage) {
     if (!isUnlocked(stage)) return false;
     _selected = stage;
+    _note = null;
     notifyListeners();
     return true;
   }
 
   void close() {
-    if (_selected == null) return;
+    if (_selected == null && _note == null) return;
     _selected = null;
+    _note = null;
     notifyListeners();
+  }
+
+  /// [stage] with today's furniture list (it changes once a day).
+  StageDef offer(StageDef stage) => game.offerFor(stage);
+
+  /// Gold to draw a new list for [stage] right away.
+  int refreshCost(StageDef stage) => stage.refreshCost;
+  bool canRefresh(StageDef stage) => game.gold >= stage.refreshCost;
+
+  String? _note;
+
+  /// A short line under the list after a refresh try.
+  String? get note => _note;
+
+  /// Pays gold for a new furniture list for the open job.
+  bool refresh() {
+    final stage = _selected;
+    if (stage == null) return false;
+    final ok = game.buyOfferRefresh(stage);
+    _note = ok ? '새 가구 목록을 받았어요' : '골드가 모자라요';
+    notifyListeners();
+    return ok;
   }
 }

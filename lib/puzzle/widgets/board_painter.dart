@@ -27,6 +27,24 @@ class BlockColors {
     Color(0xFF9A7BD6),
     Color(0xFFEB86AE),
   ];
+
+  /// The little picture on each block: a deeper shade of the block's own
+  /// colour, so neighbouring colours stay easy to tell apart.
+  static const mark = [
+    Color(0xFFC94848),
+    Color(0xFF3A82BD),
+    Color(0xFFC4861C),
+    Color(0xFF3C9446),
+    Color(0xFF7655BE),
+    Color(0xFFD45C8C),
+  ];
+
+  /// Wooden box blocks.
+  static const wood = Color(0xFFD9A066);
+  static const woodDark = Color(0xFFA8713F);
+  static const woodLight = Color(0xFFEBC08C);
+
+  static Color fillOf(int color) => color < 0 ? wood : fill[color % 6];
 }
 
 /// Where the board sits on screen, and cell <-> pixel conversion.
@@ -111,6 +129,12 @@ class BoardPainter extends CustomPainter {
       final o = c.offsets[t.id] ?? (0.0, 0.0);
       final rect = Rect.fromLTWH(
           l.rect.left + (col + o.$2) * cell, l.rect.top + (r + o.$1) * cell, cell, cell);
+      if (t.isBox) {
+        final shake = c.boxShake[t.id] ?? 0;
+        final dx = math.sin(shake * 60) * cell * 0.06 * (shake / 0.3);
+        _drawBox(canvas, rect.shift(Offset(dx, 0)).deflate(cell * 0.04), t.hp);
+        continue;
+      }
       final sel = c.selected == (r, col);
       _drawBlock(canvas, rect.deflate(cell * (sel ? 0.02 : 0.06)), t.color, t.special, sel);
     }
@@ -127,7 +151,7 @@ class BoardPainter extends CustomPainter {
     for (final p in c.pops) {
       final k = (p.t / 0.35).clamp(0.0, 1.0);
       final center = l.topLeft(p.row + 0.5, p.col + 0.5);
-      _fill.color = (p.crushed ? const Color(0xFFB9A48C) : BlockColors.fill[p.color % 6])
+      _fill.color = (p.crushed ? const Color(0xFFB9A48C) : BlockColors.fillOf(p.color))
           .withValues(alpha: 1 - k);
       canvas.drawCircle(center, cell * 0.4 * (1 - k * 0.6), _fill);
       if (!p.crushed) {
@@ -153,6 +177,13 @@ class BoardPainter extends CustomPainter {
               cell * 0.6 * (1 - k), l.rect.height), _fill);
         case Special.bomb:
           canvas.drawCircle(l.topLeft(x.row + 0.5, x.col + 0.5), cell * (0.6 + 1.2 * k), _fill);
+        case Special.colorBomb:
+          // A ring that sweeps over the whole board.
+          final ring = Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = cell * 0.5 * (1 - k)
+            ..color = Colors.white.withValues(alpha: 0.8 * (1 - k));
+          canvas.drawCircle(l.topLeft(x.row + 0.5, x.col + 0.5), cell * (0.5 + 8 * k), ring);
         case Special.none:
           break;
       }
@@ -221,7 +252,7 @@ class BoardPainter extends CustomPainter {
       ..strokeWidth = math.max(1.5, r.width * (selected ? 0.08 : 0.045));
     canvas.drawRRect(rr, _line);
 
-    _drawGlyph(canvas, r.center, r.width * 0.3, i);
+    _drawGlyph(canvas, r.center, r.width * 0.22, i);
 
     switch (special) {
       case Special.lineH:
@@ -238,9 +269,82 @@ class BoardPainter extends CustomPainter {
           final a = k * math.pi / 2 + math.pi / 4;
           canvas.drawCircle(r.center + Offset(math.cos(a), math.sin(a)) * r.width * 0.42, r.width * 0.06, _fill);
         }
+      case Special.colorBomb:
+        // A white inner frame and a sparkle in each corner.
+        _line
+          ..color = Colors.white
+          ..strokeWidth = r.width * 0.06;
+        canvas.drawRRect(
+            RRect.fromRectAndRadius(r.deflate(r.width * 0.12), Radius.circular(r.width * 0.2)), _line);
+        _fill.color = Colors.white;
+        for (final (fx, fy) in [(0.2, 0.2), (0.8, 0.2), (0.2, 0.8), (0.8, 0.8)]) {
+          _sparkle(canvas, Offset(r.left + r.width * fx, r.top + r.height * fy), r.width * 0.11);
+        }
       case Special.none:
         break;
     }
+  }
+
+  void _sparkle(Canvas canvas, Offset c, double s) {
+    canvas.drawPath(
+        Path()
+          ..moveTo(c.dx, c.dy - s)
+          ..quadraticBezierTo(c.dx, c.dy, c.dx + s, c.dy)
+          ..quadraticBezierTo(c.dx, c.dy, c.dx, c.dy + s)
+          ..quadraticBezierTo(c.dx, c.dy, c.dx - s, c.dy)
+          ..quadraticBezierTo(c.dx, c.dy, c.dx, c.dy - s)
+          ..close(),
+        _fill);
+  }
+
+  /// A wooden crate. Boxes that need two hits have metal corners.
+  void _drawBox(Canvas canvas, Rect r, int hp) {
+    final rr = RRect.fromRectAndRadius(r, Radius.circular(r.width * 0.12));
+    _fill.color = BlockColors.woodDark;
+    canvas.drawRRect(rr.shift(Offset(0, r.height * 0.06)), _fill);
+    _fill.color = BlockColors.wood;
+    canvas.drawRRect(rr, _fill);
+    // Planks.
+    _line
+      ..color = BlockColors.woodDark
+      ..strokeWidth = math.max(1, r.width * 0.035);
+    for (final k in [1 / 3, 2 / 3]) {
+      final y = r.top + r.height * k;
+      canvas.drawLine(Offset(r.left + r.width * 0.08, y), Offset(r.right - r.width * 0.08, y), _line);
+    }
+    // Frame and cross brace.
+    final inner = r.deflate(r.width * 0.12);
+    _line
+      ..color = BlockColors.woodLight
+      ..strokeWidth = r.width * 0.09;
+    canvas.drawRect(inner, _line);
+    canvas.drawLine(inner.bottomLeft, inner.topRight, _line);
+    _line
+      ..color = BlockColors.woodDark
+      ..strokeWidth = math.max(1, r.width * 0.025);
+    canvas.drawRect(inner.inflate(r.width * 0.045), _line);
+    canvas.drawRect(inner.deflate(r.width * 0.045), _line);
+    if (hp >= 2) {
+      _fill.color = const Color(0xFF9AA4AE);
+      final s = r.width * 0.2;
+      for (final p in [r.topLeft, r.topRight - Offset(s, 0), r.bottomLeft - Offset(0, s), r.bottomRight - Offset(s, s)]) {
+        canvas.drawRRect(
+            RRect.fromRectAndRadius(Rect.fromLTWH(p.dx, p.dy, s, s), Radius.circular(s * 0.3)), _fill);
+      }
+      _fill.color = const Color(0xFF6E7781);
+      for (final p in [
+        r.topLeft + Offset(s / 2, s / 2),
+        r.topRight + Offset(-s / 2, s / 2),
+        r.bottomLeft + Offset(s / 2, -s / 2),
+        r.bottomRight + Offset(-s / 2, -s / 2),
+      ]) {
+        canvas.drawCircle(p, s * 0.16, _fill);
+      }
+    }
+    _line
+      ..color = Palette.outline
+      ..strokeWidth = math.max(1.5, r.width * 0.045);
+    canvas.drawRRect(rr, _line);
   }
 
   void _stripes(Canvas canvas, Rect r, bool horizontal) {
@@ -258,15 +362,16 @@ class BoardPainter extends CustomPainter {
     }
   }
 
-  /// Little white pictures so the colours can be told apart.
+  /// Little pictures so the colours can be told apart, drawn in a deeper
+  /// shade of the block's own colour.
   void _drawGlyph(Canvas canvas, Offset c, double s, int i) {
-    _fill.color = Colors.white;
+    final mark = BlockColors.mark[i];
+    _fill.color = mark;
     _line
-      ..color = Colors.white
-      ..strokeWidth = s * 0.16;
+      ..color = mark
+      ..strokeWidth = s * 0.2;
     switch (i) {
       case 0: // yarn ball
-        _line.color = Colors.white;
         canvas.drawCircle(c, s * 0.8, _line);
         canvas.drawArc(Rect.fromCircle(center: c + Offset(-s * 0.5, 0), radius: s * 0.8), -0.9, 1.8, false, _line);
         canvas.drawArc(Rect.fromCircle(center: c + Offset(s * 0.5, 0), radius: s * 0.8), math.pi - 0.9, 1.8, false, _line);
@@ -279,8 +384,8 @@ class BoardPainter extends CustomPainter {
               ..lineTo(c.dx + s * 0.95, c.dy + s * 0.45)
               ..close(),
             _fill);
-        _fill.color = BlockColors.dark[1];
-        canvas.drawCircle(c + Offset(-s * 0.5, -s * 0.1), s * 0.1, _fill);
+        _fill.color = BlockColors.fill[1];
+        canvas.drawCircle(c + Offset(-s * 0.5, -s * 0.1), s * 0.12, _fill);
       case 2: // paw
         canvas.drawOval(Rect.fromCenter(center: c + Offset(0, s * 0.3), width: s * 0.95, height: s * 0.75), _fill);
         for (final (dx, dy) in [(-0.6, -0.15), (-0.22, -0.55), (0.22, -0.55), (0.6, -0.15)]) {
@@ -294,8 +399,8 @@ class BoardPainter extends CustomPainter {
           ..close();
         canvas.drawPath(leaf, _fill);
         _line
-          ..color = BlockColors.dark[3]
-          ..strokeWidth = s * 0.1;
+          ..color = BlockColors.fill[3]
+          ..strokeWidth = s * 0.12;
         canvas.drawLine(c + Offset(-s * 0.55, s * 0.55), c + Offset(s * 0.45, -s * 0.45), _line);
       case 4: // bell
         final bell = Path()

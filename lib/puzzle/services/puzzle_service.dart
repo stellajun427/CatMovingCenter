@@ -33,6 +33,9 @@ class Blast {
 class ClearResult {
   final List<Removed> removed = [];
   final List<Blast> blasts = [];
+
+  /// Boxes that took a hit but are still standing (for a shake).
+  final List<Removed> boxHits = [];
 }
 
 /// A new block that drops in from above the board.
@@ -87,8 +90,27 @@ class PuzzleService {
   bool adjacent(Cell a, Cell b) =>
       (a.$1 - b.$1).abs() + (a.$2 - b.$2).abs() == 1;
 
-  bool canSwapCells(Board b, Cell a, Cell c) =>
-      adjacent(a, c) && b.tile(a.$1, a.$2) != null && b.tile(c.$1, c.$2) != null;
+  bool canSwapCells(Board b, Cell a, Cell c) {
+    if (!adjacent(a, c)) return false;
+    final ta = b.tile(a.$1, a.$2);
+    final tc = b.tile(c.$1, c.$2);
+    return ta != null && tc != null && !ta.isBox && !tc.isBox;
+  }
+
+  /// Puts [count] boxes with [hp] hits on random blocks in the middle of
+  /// the board, keeping at least one move.
+  void placeBoxes(Board b, int count, int hp, int colors) {
+    if (count <= 0) return;
+    final spots = [
+      for (var r = 2; r <= b.rows - 3; r++)
+        for (var c = 0; c < b.cols; c++)
+          if (b.tile(r, c) != null && !b.tile(r, c)!.isBox) (r, c),
+    ]..shuffle(rng);
+    for (final (r, c) in spots.take(count)) {
+      b.setTile(r, c, b.newBox(hp));
+    }
+    if (!hasMove(b)) shuffle(b, colors);
+  }
 
   void swap(Board b, Cell a, Cell c) {
     final ta = b.tile(a.$1, a.$2);
@@ -100,7 +122,7 @@ class PuzzleService {
   /// Does the block at (r, c) sit in a line of 3 or more?
   bool matchAt(Board b, int r, int c) {
     final t = b.tile(r, c);
-    if (t == null) return false;
+    if (t == null || t.isBox) return false;
     int run(int dr, int dc) {
       var n = 0;
       var rr = r + dr, cc = c + dc;
@@ -141,7 +163,10 @@ class PuzzleService {
   /// Mixes the colours of the blocks (furniture stays put) until there is a
   /// move and no ready-made match.
   void shuffle(Board b, int colors) {
-    final cells = [for (final (_, r, c) in b.allTiles) (r, c)];
+    final cells = [
+      for (final (t, r, c) in b.allTiles)
+        if (!t.isBox) (r, c),
+    ];
     for (var tries = 0; tries < 200; tries++) {
       final cs = [for (final (r, c) in cells) b.tile(r, c)!.color]..shuffle(rng);
       for (var i = 0; i < cells.length; i++) {
@@ -168,7 +193,7 @@ class PuzzleService {
       var c = 0;
       while (c < b.cols) {
         final t = b.tile(r, c);
-        if (t == null) {
+        if (t == null || t.isBox) {
           c++;
           continue;
         }
@@ -184,7 +209,7 @@ class PuzzleService {
       var r = 0;
       while (r < b.rows) {
         final t = b.tile(r, c);
-        if (t == null) {
+        if (t == null || t.isBox) {
           r++;
           continue;
         }
@@ -219,7 +244,10 @@ class PuzzleService {
       final hasH = g.any((x) => x.$2);
       final hasV = g.any((x) => !x.$2);
       Special make = Special.none;
-      if (longest.$1.length >= 5 || (hasH && hasV)) {
+      if (hasH && hasV) {
+        // An L or T shape: a bomb that clears its whole colour.
+        make = Special.colorBomb;
+      } else if (longest.$1.length >= 5) {
         make = Special.bomb;
       } else if (longest.$1.length == 4) {
         // A horizontal 4 makes a block that clears its column, and the other
@@ -243,26 +271,21 @@ class PuzzleService {
   }
 
   /// Removes matched blocks; special blocks that are removed go off and
-  /// take more blocks with them. Furniture is never hit.
+  /// take more blocks with them. Furniture is never hit, and a block under
+  /// furniture breaks only like any other block (matched or blasted).
+  /// Boxes next to any cleared block take one hit.
   ClearResult clear(Board b, MatchResult m) {
     final out = ClearResult();
     final queue = [...m.cells];
-    // Blocks under furniture also break when a match goes off next to them,
-    // so the furniture can be dug out from the side.
-    for (final (r, c) in m.cells) {
-      for (final (nr, nc) in [(r, c - 1), (r, c + 1), (r + 1, c), (r - 1, c)]) {
-        if (b.tile(nr, nc) != null && underPiece(b, nr, nc)) {
-          queue.add((nr, nc));
-        }
-      }
-    }
     final done = <Cell>{};
+    final cleared = <Cell>{};
     while (queue.isNotEmpty) {
       final cell = queue.removeLast();
       if (!done.add(cell)) continue;
       final (r, c) = cell;
       final t = b.tile(r, c);
-      if (t == null) continue;
+      if (t == null || t.isBox) continue;
+      cleared.add(cell);
       if (m.spawns.containsKey(cell)) continue; // becomes a special block
       if (t.special != Special.none) {
         out.blasts.add(Blast(t.special, r, c));
@@ -274,15 +297,24 @@ class PuzzleService {
     for (final e in m.spawns.entries) {
       b.tile(e.key.$1, e.key.$2)?.special = e.value;
     }
-    return out;
-  }
-
-  /// Is (r, c) somewhere below a piece of furniture, in its columns?
-  bool underPiece(Board b, int r, int c) {
-    for (final p in b.pieces) {
-      if (c >= p.col && c < p.col + p.w && r > p.bottom) return true;
+    // Each box next to a cleared block takes one hit per clear.
+    final hit = <Cell>{};
+    for (final (r, c) in cleared) {
+      for (final n in [(r, c - 1), (r, c + 1), (r + 1, c), (r - 1, c)]) {
+        if (b.tile(n.$1, n.$2)?.isBox ?? false) hit.add(n);
+      }
     }
-    return false;
+    for (final (r, c) in hit) {
+      final box = b.tile(r, c)!;
+      box.hp--;
+      if (box.hp <= 0) {
+        out.removed.add(Removed(box, r, c));
+        b.setTile(r, c, null);
+      } else {
+        out.boxHits.add(Removed(box, r, c));
+      }
+    }
+    return out;
   }
 
   Iterable<Cell> blastCells(Board b, Special s, int r, int c) sync* {
@@ -300,6 +332,11 @@ class PuzzleService {
           for (var x = c - 1; x <= c + 1; x++) {
             if (b.inside(y, x)) yield (y, x);
           }
+        }
+      case Special.colorBomb:
+        final color = b.tile(r, c)?.color;
+        for (final (t, y, x) in b.allTiles) {
+          if (!t.isBox && t.color == color) yield (y, x);
         }
       case Special.none:
         break;

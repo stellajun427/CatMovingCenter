@@ -479,12 +479,11 @@ class _FurnitureDetailCard extends StatelessWidget {
               text: '높은 등급 고양이가 올 확률 조금 더 (+${detail.luck})'),
           const SizedBox(height: 10),
           if (next != null) ...[
-            Text('Lv.$next 강화에 필요한 것', style: gameText(13, weight: FontWeight.w900)),
-            const SizedBox(height: 4),
-            _NeedLine(
-                ok: detail.owned >= detail.copiesNeeded,
-                text: '같은 가구 ${detail.owned}/${detail.copiesNeeded}개 (없어지지 않아요)'),
-            _NeedLine(ok: gold >= detail.goldNeeded, text: '골드 ${detail.goldNeeded}'),
+            Text('Lv.$next 강화에 필요한 같은 가구', style: gameText(13, weight: FontWeight.w900)),
+            const SizedBox(height: 5),
+            _CopiesGauge(have: detail.owned, need: detail.copiesNeeded),
+            const SizedBox(height: 3),
+            Text('강화해도 가구는 없어지지 않아요', style: gameText(11, color: Palette.textSoft)),
           ] else
             Text('최고 레벨이에요!', style: gameText(14, weight: FontWeight.w900)),
           const SizedBox(height: 12),
@@ -504,8 +503,9 @@ class _FurnitureDetailCard extends StatelessWidget {
               Expanded(
                 child: PillButton(
                   key: const ValueKey('detail-upgrade'),
-                  label: next == null ? '최고 레벨' : '강화',
+                  label: next == null ? '최고 레벨' : '강화 ${detail.goldNeeded}',
                   icon: Icons.upgrade_rounded,
+                  leading: next == null ? null : const CoinIcon(size: 18),
                   enabled: detail.canUpgrade,
                   onTap: onUpgrade,
                 ),
@@ -540,23 +540,48 @@ class _InfoLine extends StatelessWidget {
       );
 }
 
-class _NeedLine extends StatelessWidget {
-  const _NeedLine({required this.ok, required this.text});
-  final bool ok;
-  final String text;
+/// How many copies of the furniture there are, against how many the next
+/// level needs, as a bar that fills up.
+class _CopiesGauge extends StatelessWidget {
+  const _CopiesGauge({required this.have, required this.need});
+  final int have;
+  final int need;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 2),
-        child: Row(
-          children: [
-            Icon(ok ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-                size: 16, color: ok ? Palette.ok : Palette.textSoft),
-            const SizedBox(width: 6),
-            Expanded(child: Text(text, style: gameText(12.5))),
-          ],
+  Widget build(BuildContext context) {
+    final full = need > 0 && have >= need;
+    final k = need <= 0 ? 1.0 : (have / need).clamp(0.0, 1.0);
+    return Row(
+      key: const ValueKey('detail-copies'),
+      children: [
+        Expanded(
+          child: Container(
+            height: 18,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(color: Palette.outline, width: 2),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(7),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: FractionallySizedBox(
+                  widthFactor: k,
+                  heightFactor: 1,
+                  child: ColoredBox(color: full ? Palette.mint : Palette.yellow),
+                ),
+              ),
+            ),
+          ),
         ),
-      );
+        const SizedBox(width: 8),
+        Text('$have/$need',
+            style: gameText(13.5,
+                weight: FontWeight.w900, color: full ? Palette.mintShadow : Palette.text)),
+      ],
+    );
+  }
 }
 
 /// A new cat came to the house today.

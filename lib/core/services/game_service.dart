@@ -171,6 +171,60 @@ class GameService {
   bool isUnlocked(SaveData s, StageDef stage) =>
       stage.number <= s.clearedStage + 1;
 
+  // ------------------------------------------------------- stage offers
+
+  /// Draws a furniture list for [stage] from its pool.
+  List<FurnitureKind> rollOffer(StageDef stage) {
+    final pool = stage.pool;
+    final out = <FurnitureKind>[];
+    while (out.length < StageDef.goal) {
+      final k = pool[_rng.nextInt(pool.length)];
+      // At most one cat house, except on the last stages.
+      if (k == FurnitureKind.catHouse &&
+          stage.number < 11 &&
+          out.contains(FurnitureKind.catHouse)) {
+        continue;
+      }
+      out.add(k);
+    }
+    return out;
+  }
+
+  /// Draws new lists for every stage once a day. Returns true if it did.
+  bool refreshOffers(SaveData s, String today) {
+    if (s.offersDay == today) return false;
+    s.offersDay = today;
+    for (final st in StageDef.all) {
+      s.offers[st.number] = rollOffer(st);
+    }
+    return true;
+  }
+
+  /// The stage with today's furniture list.
+  StageDef offerFor(SaveData s, StageDef stage) {
+    final list = s.offers[stage.number];
+    return list == null || list.length < StageDef.goal
+        ? stage
+        : stage.withFurniture(list);
+  }
+
+  /// Pays [StageDef.refreshCost] gold for a new list right away.
+  bool buyRefresh(SaveData s, StageDef stage) {
+    if (s.gold < stage.refreshCost) return false;
+    s.gold -= stage.refreshCost;
+    final old = s.offers[stage.number];
+    var next = rollOffer(stage);
+    for (var i = 0; i < 8 && old != null && _same(next, old); i++) {
+      next = rollOffer(stage);
+    }
+    s.offers[stage.number] = next;
+    return true;
+  }
+
+  static bool _same(List<FurnitureKind> a, List<FurnitureKind> b) =>
+      a.length == b.length &&
+      [for (var i = 0; i < a.length; i++) a[i] == b[i]].every((x) => x);
+
   /// A cleared stage: the collected furniture goes into the inventory and
   /// some gold is paid. Returns the gold reward.
   int stageCleared(SaveData s, StageDef stage, List<FurnitureKind> collected,

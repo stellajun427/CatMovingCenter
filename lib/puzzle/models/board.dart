@@ -1,14 +1,32 @@
 import '../../core/models/catalog.dart';
 
-/// Special blocks made by matching 4 or more.
-enum Special { none, lineH, lineV, bomb }
+/// Special blocks made by bigger matches.
+///
+/// - [lineH] / [lineV]: 4 in a row; clears a whole row or column.
+/// - [bomb]: 5 in a row; clears the 3x3 around it.
+/// - [colorBomb]: an L or T shape; clears every block of its colour.
+enum Special { none, lineH, lineV, bomb, colorBomb }
 
-/// A coloured block on the board.
+/// A coloured block on the board, or a box blocker ([isBox]).
 class Tile {
-  Tile(this.id, this.color, [this.special = Special.none]);
+  Tile(this.id, this.color, [this.special = Special.none, this.hp = 0]);
+
+  /// A box: no colour, can't be moved or matched, and breaks only when
+  /// blocks next to it are cleared ([hp] hits).
+  Tile.box(this.id, this.hp)
+      : color = boxColor,
+        special = Special.none;
+
+  static const boxColor = -1;
+
   final int id;
   int color;
   Special special;
+
+  /// Hits a box can still take (0 for normal blocks).
+  int hp;
+
+  bool get isBox => color == boxColor;
 }
 
 /// A piece of furniture on the board, taking [w] x [h] cells.
@@ -61,6 +79,7 @@ class Board {
   void setTile(int r, int c, Tile? t) => _tiles[r * cols + c] = t;
 
   Tile newTile(int color, [Special s = Special.none]) => Tile(nextId++, color, s);
+  Tile newBox(int hp) => Tile.box(nextId++, hp);
 
   void addPiece(Piece p) {
     pieces.add(p);
@@ -91,7 +110,7 @@ class Board {
     final b = Board(cols, rows)..nextId = nextId;
     for (var i = 0; i < _tiles.length; i++) {
       final t = _tiles[i];
-      if (t != null) b._tiles[i] = Tile(t.id, t.color, t.special);
+      if (t != null) b._tiles[i] = Tile(t.id, t.color, t.special, t.hp);
     }
     for (final p in pieces) {
       b.addPiece(Piece(p.id, p.kind, p.row, p.col));
@@ -132,7 +151,9 @@ class Board {
             ? String.fromCharCode(65 + p.id % 26)
             : t == null
                 ? '.'
-                : '${t.color}');
+                : t.isBox
+                    ? '#'
+                    : '${t.color}');
       }
       b.writeln();
     }

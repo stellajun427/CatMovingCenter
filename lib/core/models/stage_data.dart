@@ -1,7 +1,9 @@
 import 'catalog.dart';
 
-/// One moving job (stage). The furniture list is fixed and shown before the
-/// stage starts; it drops onto the board in this order.
+/// One moving job (stage). The furniture list is shown before the stage
+/// starts and drops onto the board in that order. Each day a new list is
+/// drawn from the stage's [pool] (see `GameService.refreshOffers`);
+/// [furniture] here is the list a run uses.
 class StageDef {
   const StageDef({
     required this.number,
@@ -33,6 +35,34 @@ class StageDef {
   static const goal = 3;
 
   String get title => '$customer네 이사';
+
+  /// The same stage with another furniture list (today's offer).
+  StageDef withFurniture(List<FurnitureKind> list) => StageDef(
+        number: number,
+        customer: customer,
+        seconds: seconds,
+        colors: colors,
+        furniture: List.unmodifiable(list),
+        spawnEvery: spawnEvery,
+      );
+
+  /// Furniture this stage can offer. Later stages bring bigger pieces.
+  List<FurnitureKind> get pool {
+    const k = FurnitureKind.values;
+    if (number <= 2) return [k[0], k[1], k[2]]; // plant, cushion, lamp
+    if (number <= 4) return k.sublist(0, 5); // up to bookshelf and rug
+    if (number <= 6) return k.sublist(1, 7); // cushion .. sofa
+    if (number <= 8) return k.toList(); // everything
+    return k.sublist(3); // bookshelf .. cat house
+  }
+
+  /// Gold to draw a new furniture list right away.
+  int get refreshCost => number * 20;
+
+  /// Box blockers on the board at the start: 1-hit boxes from stage 7,
+  /// 2-hit boxes from stage 10.
+  int get boxes => number < 7 ? 0 : const [4, 5, 6, 4, 5, 6][(number - 7) % 6];
+  int get boxHp => number >= 10 ? 2 : 1;
 
   static const all = <StageDef>[
     StageDef(number: 1, customer: '모모', seconds: 120, colors: 5, furniture: [

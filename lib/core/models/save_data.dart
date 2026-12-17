@@ -105,6 +105,12 @@ class SaveData {
   /// Highest stage number cleared (0 = none).
   int clearedStage = 0;
 
+  /// Day the stage furniture lists were last drawn (`yyyy-mm-dd`).
+  String? offersDay;
+
+  /// Today's furniture list for each stage number.
+  final Map<int, List<FurnitureKind>> offers = {};
+
   /// A new game: a rug and a cushion set out, and one cheese tabby at home.
   factory SaveData.fresh(String today) {
     final s = SaveData();
@@ -142,6 +148,11 @@ class SaveData {
         'lastVisitDay': lastVisitDay,
         'lastSeenMillis': lastSeenMillis,
         'clearedStage': clearedStage,
+        'offersDay': offersDay,
+        'offers': {
+          for (final e in offers.entries)
+            '${e.key}': [for (final k in e.value) k.name],
+        },
       };
 
   static SaveData fromJson(Map<String, Object?> j) {
@@ -169,6 +180,16 @@ class SaveData {
     s.lastVisitDay = j['lastVisitDay'] as String?;
     s.lastSeenMillis = (j['lastSeenMillis'] as num?)?.toInt() ?? 0;
     s.clearedStage = (j['clearedStage'] as num?)?.toInt() ?? 0;
+    s.offersDay = j['offersDay'] as String?;
+    final offers = (j['offers'] as Map?)?.cast<String, Object?>() ?? {};
+    for (final e in offers.entries) {
+      final n = int.tryParse(e.key);
+      final list = [
+        for (final name in (e.value as List?) ?? const [])
+          ?FurnitureKind.values.where((k) => k.name == name).firstOrNull,
+      ];
+      if (n != null && list.isNotEmpty) s.offers[n] = list;
+    }
     // Never more cats in the house than fit.
     var inHouse = 0;
     for (final c in s.cats) {

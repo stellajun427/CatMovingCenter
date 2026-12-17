@@ -12,6 +12,7 @@ import 'package:cat_moving_center/core/models/catalog.dart';
 import 'package:cat_moving_center/core/services/storage_service.dart';
 import 'package:cat_moving_center/home/pages/home_page.dart';
 import 'package:cat_moving_center/main.dart';
+import 'package:cat_moving_center/puzzle/models/board.dart';
 import 'package:cat_moving_center/puzzle/pages/puzzle_page.dart';
 
 void main() {
@@ -91,5 +92,18 @@ void main() {
     }
     // Drop a piece by clearing blocks under it a few times.
     await shot(tester, '12_puzzle_more');
+
+    // Boxes and every kind of special block, to check how they look.
+    final Board board = puzzle.c.board as Board;
+    board.setTile(4, 1, board.newBox(2));
+    board.setTile(4, 2, board.newBox(1));
+    board.setTile(5, 5, board.newBox(2));
+    final specials = [Special.colorBomb, Special.bomb, Special.lineH, Special.lineV];
+    var i = 0;
+    for (final (t, r, _) in board.allTiles.toList()) {
+      if (i >= specials.length) break;
+      if (r == 6 && !t.isBox) t.special = specials[i++];
+    }
+    await shot(tester, '13_puzzle_boxes');
   });
 }

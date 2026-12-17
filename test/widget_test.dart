@@ -3,10 +3,13 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:cat_moving_center/core/controllers/game_controller.dart';
 import 'package:cat_moving_center/core/models/catalog.dart';
+import 'package:cat_moving_center/core/models/stage_data.dart';
 import 'package:cat_moving_center/core/services/storage_service.dart';
 import 'package:cat_moving_center/home/pages/home_page.dart';
 import 'package:cat_moving_center/main.dart';
 import 'package:cat_moving_center/puzzle/pages/puzzle_page.dart';
+
+StageDef stageOne() => StageDef.all.first;
 
 void main() {
   Future<GameController> newGame(WidgetTester tester) async {
@@ -101,9 +104,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('card-rug')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('detail-copies')), findsOneWidget);
+    expect(find.text('2/2'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('detail-upgrade')));
     await tester.pumpAndSettle();
     expect(game.level(FurnitureKind.rug), 2);
+    expect(find.text('2/4'), findsOneWidget);
     expect(game.gold, lessThan(5000));
     // Lv.3 needs 4 rugs; nothing happens with 2.
     await tester.tap(find.byKey(const ValueKey('detail-upgrade')));
@@ -163,7 +169,7 @@ void main() {
   });
 
   testWidgets('moving job: pick a stage, see its furniture, start and give up', (tester) async {
-    await openHome(tester);
+    final game = await openHome(tester);
     await tester.tap(find.byKey(const ValueKey('nav-move')));
     await tester.pumpAndSettle();
     // Stage 2 is locked until stage 1 is cleared.
@@ -173,12 +179,22 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('stage-1')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('stage-detail')), findsOneWidget);
-    expect(find.text('이번에 옮길 가구'), findsOneWidget);
+    expect(find.text('오늘 옮길 가구'), findsOneWidget);
+    // A new furniture list costs stage x 20 gold.
+    game.save.gold = 1000;
+    await tester.tap(find.byKey(const ValueKey('stage-refresh')));
+    await tester.pumpAndSettle();
+    expect(game.gold, 980);
+    expect(find.byKey(const ValueKey('stage-refresh-note')), findsOneWidget);
+    expect(game.save.offers, isNotEmpty);
+    final offer = game.offerFor(stageOne());
     await tester.tap(find.byKey(const ValueKey('stage-start')));
     await tester.pumpAndSettle();
     expect(find.byType(PuzzlePage), findsOneWidget);
     expect(find.byKey(const ValueKey('puzzle-board')), findsOneWidget);
     expect(find.byKey(const ValueKey('time-left')), findsOneWidget);
+    final page = tester.state(find.byType(PuzzlePage)) as dynamic;
+    expect(page.c.stage.furniture, offer.furniture, reason: "today's list is the one played");
 
     await tester.tap(find.byKey(const ValueKey('pause')));
     await tester.pumpAndSettle();

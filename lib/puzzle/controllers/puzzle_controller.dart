@@ -19,6 +19,7 @@ class PuzzleController extends ChangeNotifier {
     math.Random? random,
   }) : _service = PuzzleService(random: random) {
     board = _service.generate(cols, rows, stage.colors);
+    _service.placeBoxes(board, stage.boxes, stage.boxHp, stage.colors);
     timeLeft = stage.seconds.toDouble();
   }
 
@@ -65,6 +66,9 @@ class PuzzleController extends ChangeNotifier {
   final List<BlastFx> blasts = [];
   final List<CollectFx> lifts = [];
   final List<FloatText> floats = [];
+
+  /// Boxes that just took a hit, by tile id: time left on their shake.
+  final Map<int, double> boxShake = {};
 
   Cell? selected;
   Cell? _swapA;
@@ -171,6 +175,8 @@ class PuzzleController extends ChangeNotifier {
       f.t += dt;
     }
     floats.removeWhere((f) => f.t > 1.1);
+    boxShake.updateAll((_, t) => t - dt);
+    boxShake.removeWhere((_, t) => t <= 0);
   }
 
   // ----------------------------------------------------------------- input
@@ -290,6 +296,9 @@ class PuzzleController extends ChangeNotifier {
       }
       for (final b in res.blasts) {
         blasts.add(BlastFx(b.special, b.row, b.col));
+      }
+      for (final h in res.boxHits) {
+        boxShake[h.tile.id] = 0.3;
       }
       _combo++;
       if (_combo >= 2) {

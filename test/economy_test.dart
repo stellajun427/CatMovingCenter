@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -55,5 +56,51 @@ void main() {
     expect(withParticle('화분', '을', '를'), '화분을');
     expect(withParticle('치즈', '과', '와'), '치즈와');
     expect(withParticle('호랑', '과', '와'), '호랑과');
+  });
+
+  test('furniture lists change once a day and can be bought new', () {
+    final svc = GameService(random: math.Random(11));
+    final s = SaveData.fresh('2026-12-17');
+    expect(svc.refreshOffers(s, '2026-12-17'), isTrue);
+    expect(svc.refreshOffers(s, '2026-12-17'), isFalse, reason: 'once a day');
+    for (final st in StageDef.all) {
+      final list = s.offers[st.number]!;
+      expect(list.length, StageDef.goal);
+      expect(list.every(st.pool.contains), isTrue, reason: 'stage ${st.number} uses its pool');
+      if (st.number < 11) {
+        expect(list.where((k) => k == FurnitureKind.catHouse).length, lessThanOrEqualTo(1));
+      }
+      expect(svc.offerFor(s, st).furniture, list);
+    }
+    final first = {for (final e in s.offers.entries) e.key: List.of(e.value)};
+    expect(svc.refreshOffers(s, '2026-12-18'), isTrue);
+    expect(s.offersDay, '2026-12-18');
+    final changed = StageDef.all.where((st) => !listEquals(first[st.number], s.offers[st.number]));
+    expect(changed, isNotEmpty, reason: 'a new day brings new lists');
+
+    final stage = StageDef.all[4];
+    expect(stage.refreshCost, 100);
+    s.gold = 99;
+    expect(svc.buyRefresh(s, stage), isFalse);
+    expect(s.gold, 99);
+    s.gold = 250;
+    final before = List.of(s.offers[stage.number]!);
+    expect(svc.buyRefresh(s, stage), isTrue);
+    expect(s.gold, 150);
+    expect(listEquals(before, s.offers[stage.number]), isFalse);
+
+    final back = SaveData.fromJson(
+        jsonDecode(jsonEncode(s.toJson())) as Map<String, Object?>);
+    expect(back.offersDay, '2026-12-18');
+    for (final st in StageDef.all) {
+      expect(back.offers[st.number], s.offers[st.number]);
+    }
+  });
+
+  test('boxes start at stage 7 and need two hits from stage 10', () {
+    for (final st in StageDef.all) {
+      expect(st.boxes > 0, st.number >= 7, reason: 'stage ${st.number}');
+      expect(st.boxHp, st.number >= 10 ? 2 : 1);
+    }
   });
 }

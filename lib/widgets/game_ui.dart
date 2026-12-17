@@ -210,6 +210,7 @@ class PillButton extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.icon,
+    this.leading,
     this.color = Palette.yellow,
     this.enabled = true,
     this.big = false,
@@ -217,6 +218,9 @@ class PillButton extends StatelessWidget {
 
   final String label;
   final IconData? icon;
+
+  /// Drawn in place of [icon], such as a coin before a price.
+  final Widget? leading;
   final VoidCallback onTap;
   final Color color;
   final bool enabled;
@@ -241,7 +245,10 @@ class PillButton extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (icon != null) ...[
+              if (leading != null) ...[
+                leading!,
+                const SizedBox(width: 5),
+              ] else if (icon != null) ...[
                 Icon(icon, size: big ? 22 : 17, color: Palette.text),
                 const SizedBox(width: 5),
               ],

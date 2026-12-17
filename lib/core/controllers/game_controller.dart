@@ -109,6 +109,7 @@ class GameController extends ChangeNotifier {
   }
 
   void _checkVisit(DateTime now) {
+    _service.refreshOffers(_save, dayKey(now));
     final cat = _service.dailyVisit(_save, now);
     if (cat != null) _arrivals.add(cat);
   }
@@ -126,6 +127,8 @@ class GameController extends ChangeNotifier {
       _changed();
       return;
     }
+    // A new day while the app stays open: new cat, new furniture lists.
+    if (_save.lastVisitDay != dayKey(now)) _checkVisit(now);
     lastPayout = _service.earn(_save, seconds ?? Economy.payoutSeconds.toDouble());
     _save.lastSeenMillis = _clock().millisecondsSinceEpoch;
     if (lastPayout.isNotEmpty) payoutSerial++;
@@ -235,6 +238,16 @@ class GameController extends ChangeNotifier {
 
   int get clearedStage => _save.clearedStage;
   bool isUnlocked(StageDef stage) => _service.isUnlocked(_save, stage);
+
+  /// [stage] with today's furniture list.
+  StageDef offerFor(StageDef stage) => _service.offerFor(_save, stage);
+
+  /// Pays gold for a new furniture list for [stage]; false if short of gold.
+  bool buyOfferRefresh(StageDef stage) {
+    final ok = _service.buyRefresh(_save, stage);
+    if (ok) _changed();
+    return ok;
+  }
 
   /// Records a cleared stage and returns the gold reward.
   int stageCleared(

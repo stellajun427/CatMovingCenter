@@ -78,6 +78,7 @@ class _StagePageState extends State<StagePage> {
                             final s = c.stages[i];
                             return _StageCard(
                               stage: s,
+                              offerFirst: c.offer(s).furniture.first,
                               unlocked: c.isUnlocked(s),
                               cleared: c.isCleared(s),
                               onTap: () => c.select(s),
@@ -92,12 +93,17 @@ class _StagePageState extends State<StagePage> {
                   Positioned.fill(child: Scrim(onTap: c.close)),
                   Center(
                     child: _StageDetail(
-                      stage: selected,
+                      stage: c.offer(selected),
                       cleared: c.isCleared(selected),
+                      refreshCost: c.refreshCost(selected),
+                      canRefresh: c.canRefresh(selected),
+                      note: c.note,
+                      onRefresh: c.refresh,
                       onClose: c.close,
                       onStart: () {
+                        final run = c.offer(selected);
                         c.close();
-                        AppNav.toPuzzle(context, selected);
+                        AppNav.toPuzzle(context, run);
                       },
                     ),
                   ),
@@ -114,12 +120,14 @@ class _StagePageState extends State<StagePage> {
 class _StageCard extends StatelessWidget {
   const _StageCard({
     required this.stage,
+    required this.offerFirst,
     required this.unlocked,
     required this.cleared,
     required this.onTap,
   });
 
   final StageDef stage;
+  final FurnitureKind offerFirst;
   final bool unlocked;
   final bool cleared;
   final VoidCallback onTap;
@@ -157,7 +165,7 @@ class _StageCard extends StatelessWidget {
               child: unlocked
                   ? Padding(
                       padding: const EdgeInsets.all(4),
-                      child: FurnitureThumb(kind: stage.furniture.first),
+                      child: FurnitureThumb(kind: offerFirst),
                     )
                   : const Center(
                       child: Icon(Icons.lock_rounded, size: 32, color: Palette.textSoft),
@@ -186,12 +194,20 @@ class _StageDetail extends StatelessWidget {
   const _StageDetail({
     required this.stage,
     required this.cleared,
+    required this.refreshCost,
+    required this.canRefresh,
+    required this.note,
+    required this.onRefresh,
     required this.onClose,
     required this.onStart,
   });
 
   final StageDef stage;
   final bool cleared;
+  final int refreshCost;
+  final bool canRefresh;
+  final String? note;
+  final VoidCallback onRefresh;
   final VoidCallback onClose;
   final VoidCallback onStart;
 
@@ -219,14 +235,39 @@ class _StageDetail extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          Text('이번에 옮길 가구', style: gameText(13, weight: FontWeight.w900)),
+          Text('오늘 옮길 가구', style: gameText(13, weight: FontWeight.w900)),
           const SizedBox(height: 6),
           Row(
+            key: const ValueKey('stage-furniture'),
             children: [
               for (final kind in stage.furniture)
                 Expanded(child: _FurnitureSlot(kind: kind)),
             ],
           ),
+          const SizedBox(height: 8),
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              PillButton(
+                key: const ValueKey('stage-refresh'),
+                label: '새로고침 $refreshCost골드',
+                icon: Icons.refresh_rounded,
+                color: Palette.mint,
+                enabled: canRefresh,
+                onTap: onRefresh,
+              ),
+              Text('매일 자동으로 바뀌어요', style: gameText(11, color: Palette.textSoft)),
+            ],
+          ),
+          if (note != null) ...[
+            const SizedBox(height: 4),
+            Text(note!,
+                key: const ValueKey('stage-refresh-note'),
+                style: gameText(12, color: Palette.mintShadow, weight: FontWeight.w900)),
+          ],
           const SizedBox(height: 10),
           Text(
             '가구는 블럭 사이로 떨어져요. 빨간 점선까지 내려오면 밑에 깔린 블럭과 함께 획득!\n'
@@ -234,6 +275,17 @@ class _StageDetail extends StatelessWidget {
             textAlign: TextAlign.center,
             style: gameText(12, color: Palette.textSoft),
           ),
+          if (stage.boxes > 0) ...[
+            const SizedBox(height: 4),
+            Text(
+              stage.boxHp > 1
+                  ? '나무 상자 ${stage.boxes}개: 옆에서 블럭을 두 번 터뜨려야 부서져요.'
+                  : '나무 상자 ${stage.boxes}개: 옆에서 블럭을 터뜨리면 부서져요.',
+              key: const ValueKey('stage-boxes'),
+              textAlign: TextAlign.center,
+              style: gameText(12, color: Palette.text, weight: FontWeight.w900),
+            ),
+          ],
           if (cleared) ...[
             const SizedBox(height: 6),
             Text('이미 완료한 의뢰예요. 다시 해도 가구를 받아요.',
