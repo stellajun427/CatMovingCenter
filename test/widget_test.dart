@@ -305,10 +305,10 @@ void main() {
     game.save.clearedStage = 4;
     await tester.tap(find.byKey(const ValueKey('nav-move')));
     await tester.pumpAndSettle();
-    // Fresh game: rug and cushion at 1 star = 2 stars. Stage 5 needs 5.
+    // Fresh game: rug and cushion at 1 star = 2 stars. Stage 5 needs 7.
     expect(game.starSum, 2);
     expect(find.byKey(const ValueKey('stage-missing-5')), findsOneWidget);
-    expect(find.text('3개 모자라요'), findsOneWidget);
+    expect(find.text('5개 모자라요'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('stage-5')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('stage-detail')), findsNothing);

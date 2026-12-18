@@ -32,11 +32,15 @@ void main() {
       game.save.counts[k] = (game.save.counts[k] ?? 0) + 1;
     }
     game.save.gold = 1234;
+    game.save.diamonds = 120;
 
     await tester.pumpWidget(CatMovingApp(animate: false, game: game));
     await tester.pumpAndSettle();
     await shot(tester, '01_title');
     await tester.tap(find.byKey(const ValueKey('title-tap')));
+    await tester.pumpAndSettle();
+    await shot(tester, '02a_attendance');
+    await tester.tap(find.byKey(const ValueKey('attendance-ok')));
     await tester.pumpAndSettle();
     await shot(tester, '02_arrival');
     await tester.tap(find.byKey(const ValueKey('arrival-ok')));
@@ -46,6 +50,16 @@ void main() {
       home.c.tick(1 / 30);
     }
     await shot(tester, '03_home');
+    await tester.tap(find.byKey(const ValueKey('call-now')));
+    await tester.pumpAndSettle();
+    await shot(tester, '03b_call_now');
+    await tester.tap(find.byKey(const ValueKey('call-no')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('diamond-label')));
+    await tester.pumpAndSettle();
+    await shot(tester, '03c_shop');
+    await tester.tap(find.byKey(const ValueKey('shop-close')));
+    await tester.pumpAndSettle();
     for (final k in [FurnitureKind.catHouse, FurnitureKind.lamp, FurnitureKind.sofa, FurnitureKind.plant]) {
       game.placeAnywhere(k);
     }
@@ -59,6 +73,7 @@ void main() {
     await shot(tester, '05_cat_stats');
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+    game.upgrade(FurnitureKind.rug);
     await tester.tap(find.byKey(const ValueKey('nav-furniture')));
     await tester.pumpAndSettle();
     await shot(tester, '06_panel');
@@ -106,5 +121,19 @@ void main() {
     }
     puzzle.c.tick(1 / 30); // repaint
     await shot(tester, '13_puzzle_boxes');
+
+    // 냥냥펀치: armed, then the shop when none are left.
+    for (var i = 0; i < 300 && !(puzzle.c.acceptsInput as bool); i++) {
+      puzzle.c.tick(1 / 30);
+    }
+    await tester.tap(find.byKey(const ValueKey('punch')));
+    await tester.pump();
+    await shot(tester, '14_punch');
+    await tester.tap(find.byKey(const ValueKey('punch')));
+    await tester.pump();
+    game.save.punches = 0;
+    await tester.tap(find.byKey(const ValueKey('punch')));
+    await tester.pump();
+    await shot(tester, '15_punch_shop');
   });
 }
