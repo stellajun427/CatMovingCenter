@@ -17,6 +17,10 @@ class FurnitureDetail {
     required this.copiesNeeded,
     required this.goldNeeded,
     required this.canUpgrade,
+    this.upgradeTime = Duration.zero,
+    this.upgradeLeft,
+    this.speedUpCost,
+    this.busyWith,
   });
 
   final FurnitureKind kind;
@@ -33,6 +37,20 @@ class FurnitureDetail {
   final int copiesNeeded;
   final int goldNeeded;
   final bool canUpgrade;
+
+  /// How long the next upgrade takes.
+  final Duration upgradeTime;
+
+  /// Time left while this furniture is being upgraded, else null.
+  final Duration? upgradeLeft;
+
+  /// Diamonds to finish now (0 = free), while upgrading.
+  final int? speedUpCost;
+
+  /// Another furniture being upgraded right now (only one at a time).
+  final FurnitureKind? busyWith;
+
+  bool get upgrading => upgradeLeft != null;
 
   int get available => owned - placed;
 }

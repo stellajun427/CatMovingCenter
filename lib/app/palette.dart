@@ -51,6 +51,9 @@ class Palette {
   static const panel = Color(0xFFFFF8EC);
   static const panelBorder = Color(0xFFE9C9A3);
   static const navBar = Color(0xFFFFEFD9);
+  static const gem = Color(0xFFC9A8FF);
+  static const gemDark = Color(0xFF8E6BDB);
+  static const gemLight = Color(0xFFEDE2FF);
 
   // Furniture
   static const wood = Color(0xFFD9A066);

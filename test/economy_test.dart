@@ -29,7 +29,9 @@ void main() {
   check(svc.upgradeBlock(s, FurnitureKind.rug) == UpgradeBlock.needCopies, 'need copies');
   s.counts[FurnitureKind.rug] = 2;
   s.gold = 10000;
-  check(svc.upgrade(s, FurnitureKind.rug) && s.levels[FurnitureKind.rug] == 2, 'upgrade');
+  check(svc.startUpgrade(s, FurnitureKind.rug, 0) && s.levels[FurnitureKind.rug] == 1, 'upgrade starts');
+  check(svc.finishUpgrade(s, 60 * 1000) == null, 'not done after a minute');
+  check(svc.finishUpgrade(s, 8 * 60 * 1000) == FurnitureKind.rug && s.levels[FurnitureKind.rug] == 2, 'upgrade done');
   check(svc.upgradeBlock(s, FurnitureKind.rug) == UpgradeBlock.needCopies, 'Lv3 needs 4');
   check(svc.expandHouse(s) && s.houseLevel == 2, 'expand');
   final json = jsonEncode(s.toJson());

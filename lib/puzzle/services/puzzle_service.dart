@@ -317,6 +317,27 @@ class PuzzleService {
     return out;
   }
 
+  /// 냥냥펀치: breaks the block at ([r], [c]). A special block goes off, a
+  /// box takes one hit. Furniture can't be hit. Returns null when there is
+  /// nothing to break there.
+  ClearResult? punch(Board b, int r, int c) {
+    if (b.piece(r, c) != null) return null;
+    final t = b.tile(r, c);
+    if (t == null) return null;
+    if (t.isBox) {
+      final out = ClearResult();
+      t.hp--;
+      if (t.hp <= 0) {
+        out.removed.add(Removed(t, r, c));
+        b.setTile(r, c, null);
+      } else {
+        out.boxHits.add(Removed(t, r, c));
+      }
+      return out;
+    }
+    return clear(b, MatchResult({(r, c)}, const {}));
+  }
+
   Iterable<Cell> blastCells(Board b, Special s, int r, int c) sync* {
     switch (s) {
       case Special.lineH:

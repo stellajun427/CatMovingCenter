@@ -8,6 +8,7 @@ import '../../core/models/catalog.dart';
 import '../../core/models/economy.dart';
 import '../../core/models/save_data.dart';
 import '../../widgets/game_ui.dart';
+import '../../widgets/shop_cards.dart';
 import '../controllers/cats_controller.dart';
 
 /// "고양이" button: every cat you have, who lives in the house (up to 3)
@@ -41,14 +42,17 @@ class _CatsPageState extends State<CatsPage> {
       listenable: Listenable.merge([c, c.game]),
       builder: (context, _) {
         final swapping = c.swapping;
+        final adopting = c.adopting;
         return PopScope(
-          canPop: swapping == null,
+          canPop: swapping == null && adopting == null,
           onPopInvokedWithResult: (didPop, _) {
             if (!didPop) c.cancelSwap();
           },
           child: Scaffold(
             backgroundColor: Palette.skyBottom,
-            body: SafeArea(
+            body: Stack(
+              children: [
+              SafeArea(
               child: Column(
                 children: [
                   PageTopBar(
@@ -61,6 +65,14 @@ class _CatsPageState extends State<CatsPage> {
                       padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
                       children: [
                         _OddsCard(odds: c.starOdds),
+                        if (c.note != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(c.note!,
+                                key: const ValueKey('cats-note'),
+                                textAlign: TextAlign.center,
+                                style: gameText(13, color: Palette.mintShadow, weight: FontWeight.w900)),
+                          ),
                         const SizedBox(height: 12),
                         _SectionTitle(
                           icon: Icons.home_rounded,
@@ -80,6 +92,7 @@ class _CatsPageState extends State<CatsPage> {
                             cat: cat,
                             perMinute: c.perMinute(cat),
                             highlight: swapping != null,
+                            onAdopt: c.canAdopt ? () => c.askAdopt(cat) : null,
                             action: swapping != null
                                 ? _RowAction('이 고양이와 교체', Icons.swap_horiz_rounded,
                                     Palette.pink, () => c.swapWith(cat), 'swap-${cat.id}')
@@ -98,6 +111,7 @@ class _CatsPageState extends State<CatsPage> {
                             cat: cat,
                             perMinute: null,
                             selected: swapping?.id == cat.id,
+                            onAdopt: c.canAdopt ? () => c.askAdopt(cat) : null,
                             action: _RowAction(
                               c.houseFull
                                   ? (swapping?.id == cat.id ? '취소' : '교체')
@@ -113,6 +127,14 @@ class _CatsPageState extends State<CatsPage> {
                   ),
                 ],
               ),
+            ),
+              if (adopting != null) ...[
+                Positioned.fill(child: Scrim(onTap: c.cancelAdopt)),
+                Center(
+                  child: AdoptCard(cat: adopting, onYes: c.confirmAdopt, onNo: c.cancelAdopt),
+                ),
+              ],
+              ],
             ),
           ),
         );
@@ -166,9 +188,11 @@ class _CatRow extends StatelessWidget {
     required this.action,
     this.highlight = false,
     this.selected = false,
+    this.onAdopt,
   });
 
   final OwnedCat cat;
+  final VoidCallback? onAdopt;
 
   /// Gold per minute with furniture bonus, or null while in storage.
   final double? perMinute;
@@ -234,12 +258,31 @@ class _CatRow extends StatelessWidget {
           const SizedBox(width: 6),
           SizedBox(
             width: 104,
-            child: PillButton(
-              key: ValueKey(action.key),
-              label: action.label,
-              icon: action.icon,
-              color: action.color,
-              onTap: action.onTap,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                PillButton(
+                  key: ValueKey(action.key),
+                  label: action.label,
+                  icon: action.icon,
+                  color: action.color,
+                  onTap: action.onTap,
+                ),
+                if (onAdopt != null) ...[
+                  const SizedBox(height: 6),
+                  GestureDetector(
+                    key: ValueKey('adopt-${cat.id}'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onAdopt,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Text('입양 보내기',
+                          style: gameText(11.5, color: Palette.pinkShadow, weight: FontWeight.w900)
+                              .copyWith(decoration: TextDecoration.underline)),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
         ],

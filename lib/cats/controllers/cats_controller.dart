@@ -51,7 +51,45 @@ class CatsController extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ------------------------------------------------------------ adoption
+
+  int? _adoptId;
+  OwnedCat? get adopting => _adoptId == null ? null : game.catById(_adoptId!);
+
+  /// The last cat can't be sent away.
+  bool get canAdopt => game.cats.length > 1;
+
+  String? _note;
+  String? get note => _note;
+
+  void askAdopt(OwnedCat cat) {
+    if (!canAdopt) return;
+    _swapId = null;
+    _adoptId = cat.id;
+    notifyListeners();
+  }
+
+  void cancelAdopt() {
+    _adoptId = null;
+    notifyListeners();
+  }
+
+  void confirmAdopt() {
+    final cat = adopting;
+    _adoptId = null;
+    if (cat != null) {
+      final gold = game.adopt(cat.id);
+      if (gold != null) _note = '${cat.name} 입양 완료 · 골드 +$gold';
+    }
+    notifyListeners();
+  }
+
   bool cancelSwap() {
+    if (_adoptId != null) {
+      _adoptId = null;
+      notifyListeners();
+      return true;
+    }
     if (_swapId == null) return false;
     _swapId = null;
     notifyListeners();

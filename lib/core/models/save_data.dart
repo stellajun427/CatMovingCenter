@@ -111,6 +111,25 @@ class SaveData {
   /// Today's furniture list for each stage number.
   final Map<int, List<FurnitureKind>> offers = {};
 
+  int diamonds = 0;
+
+  /// Days attended so far (the 7-day reward cycle repeats).
+  int attendanceDays = 0;
+
+  /// Last day an attendance reward was given (`yyyy-mm-dd`).
+  String? lastAttendanceDay;
+
+  /// Furniture being upgraded right now, and when it is done (ms since epoch).
+  FurnitureKind? upgradeKind;
+  int upgradeDoneMillis = 0;
+
+  /// 냥냥펀치 items owned.
+  int punches = Economy.startPunches;
+
+  /// Day the call-now count belongs to, and how many calls were used.
+  String? callDay;
+  int callsToday = 0;
+
   /// A new game: a rug and a cushion set out, and one cheese tabby at home.
   factory SaveData.fresh(String today) {
     final s = SaveData();
@@ -149,6 +168,14 @@ class SaveData {
         'lastSeenMillis': lastSeenMillis,
         'clearedStage': clearedStage,
         'offersDay': offersDay,
+        'diamonds': diamonds,
+        'attendanceDays': attendanceDays,
+        'lastAttendanceDay': lastAttendanceDay,
+        'upgradeKind': upgradeKind?.name,
+        'upgradeDoneMillis': upgradeDoneMillis,
+        'punches': punches,
+        'callDay': callDay,
+        'callsToday': callsToday,
         'offers': {
           for (final e in offers.entries)
             '${e.key}': [for (final k in e.value) k.name],
@@ -190,6 +217,16 @@ class SaveData {
       ];
       if (n != null && list.isNotEmpty) s.offers[n] = list;
     }
+    s.diamonds = (j['diamonds'] as num?)?.toInt() ?? 0;
+    s.attendanceDays = (j['attendanceDays'] as num?)?.toInt() ?? 0;
+    s.lastAttendanceDay = j['lastAttendanceDay'] as String?;
+    s.upgradeKind = FurnitureKind.values
+        .where((k) => k.name == j['upgradeKind'])
+        .firstOrNull;
+    s.upgradeDoneMillis = (j['upgradeDoneMillis'] as num?)?.toInt() ?? 0;
+    s.punches = (j['punches'] as num?)?.toInt() ?? Economy.startPunches;
+    s.callDay = j['callDay'] as String?;
+    s.callsToday = (j['callsToday'] as num?)?.toInt() ?? 0;
     // Never more cats in the house than fit.
     var inHouse = 0;
     for (final c in s.cats) {

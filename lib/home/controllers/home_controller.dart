@@ -5,7 +5,9 @@ import 'package:flutter/painting.dart';
 
 import '../../core/controllers/game_controller.dart';
 import '../../core/korean.dart';
+import '../../core/models/economy.dart';
 import '../../core/models/save_data.dart';
+import '../../core/services/game_service.dart';
 import '../../game/cat.dart';
 import '../../game/furniture.dart';
 import '../../game/house_geometry.dart';
@@ -87,6 +89,10 @@ class HomeController extends ChangeNotifier {
       _showCoins(game.lastPayout);
     }
     _announceOffline(game.takeOfflineGold());
+    final done = game.takeFinishedUpgrade();
+    if (done != null) {
+      _showToast('${FurnitureInfo.of(done).name} ${game.level(done)}성 강화 완료!');
+    }
     notifyListeners();
   }
 
@@ -194,7 +200,13 @@ class HomeController extends ChangeNotifier {
 
   /// Android back: close whatever is open. Returns false if nothing was.
   bool back() {
-    if (_detailKind != null) {
+    if (_shopOpen) {
+      _shopOpen = false;
+    } else if (_callAsk) {
+      _callAsk = false;
+    } else if (_adoptId != null) {
+      _adoptId = null;
+    } else if (_detailKind != null) {
       _detailKind = null;
     } else if (_statCatId != null) {
       _statCatId = null;
@@ -209,7 +221,12 @@ class HomeController extends ChangeNotifier {
   }
 
   bool get hasOverlay =>
-      _panelOpen || _detailKind != null || _statCatId != null;
+      _panelOpen ||
+      _detailKind != null ||
+      _statCatId != null ||
+      _shopOpen ||
+      _callAsk ||
+      _adoptId != null;
 
   // ------------------------------------------------------------ gestures
 
@@ -407,8 +424,9 @@ class HomeController extends ChangeNotifier {
 
   FurnitureKind? get detailKind => _detailKind;
 
-  FurnitureDetail? get detail =>
-      _detailKind == null ? null : _service.detail(game.save, _detailKind!);
+  FurnitureDetail? get detail => _detailKind == null
+      ? null
+      : _service.detail(game.save, _detailKind!, game.now.millisecondsSinceEpoch);
 
   void openDetail(FurnitureKind kind) {
     _detailKind = kind;
@@ -438,8 +456,117 @@ class HomeController extends ChangeNotifier {
     final kind = _detailKind;
     if (kind == null) return;
     if (game.upgrade(kind)) {
-      _showToast('${FurnitureInfo.of(kind).name} Lv.${game.level(kind)}!');
+      final left = game.upgradeLeft ?? Duration.zero;
+      _showToast('${FurnitureInfo.of(kind).name} ${game.level(kind) + 1}성 강화 시작 · ${formatLeft(left)} 뒤 완성');
+    } else if (game.upgradeBlock(kind) == UpgradeBlock.busy) {
+      _showToast('강화는 한 번에 하나씩만 할 수 있어요');
     }
+    notifyListeners();
+  }
+
+  /// Finishes the running upgrade now (free under 10 minutes).
+  void speedUpFromDetail() {
+    final cost = game.speedUpCost;
+    if (cost == null) return;
+    if (game.diamonds < cost) {
+      _showToast('다이아가 ${cost - game.diamonds}개 모자라요');
+      _detailKind = null;
+      _shopOpen = true;
+    } else {
+      game.speedUp();
+    }
+    notifyListeners();
+  }
+
+  // ------------------------------------------------------------ shop
+
+  bool _shopOpen = false;
+  bool get shopOpen => _shopOpen;
+
+  void openShop() {
+    _shopOpen = true;
+    notifyListeners();
+  }
+
+  void closeShop() {
+    _shopOpen = false;
+    notifyListeners();
+  }
+
+  void buyGold(int pack) {
+    final (cost, gold) = Economy.goldPacks[pack];
+    if (game.buyGold(pack)) {
+      _showToast('골드 $gold 를 받았어요');
+    } else {
+      _showToast('다이아가 ${cost - game.diamonds}개 모자라요');
+    }
+    notifyListeners();
+  }
+
+  void buyDiamonds(int pack) {
+    game.buyDiamonds(pack);
+    _showToast('다이아 ${Economy.diamondPacks[pack].$1}개를 받았어요');
+    notifyListeners();
+  }
+
+  // ------------------------------------------------------------ call now
+
+  bool _callAsk = false;
+  bool get callAsk => _callAsk;
+
+  void askCall() {
+    if (game.callCost == null) {
+      _showToast('오늘은 3번 모두 불렀어요. 자정에 또 와요');
+    } else {
+      _callAsk = true;
+    }
+    notifyListeners();
+  }
+
+  void cancelCall() {
+    _callAsk = false;
+    notifyListeners();
+  }
+
+  void confirmCall() {
+    final cost = game.callCost;
+    _callAsk = false;
+    if (cost == null) return;
+    if (game.diamonds < cost) {
+      _showToast('다이아가 ${cost - game.diamonds}개 모자라요');
+      _shopOpen = true;
+    } else {
+      game.callNow();
+    }
+    notifyListeners();
+  }
+
+  // ------------------------------------------------------------ adoption
+
+  int? _adoptId;
+  OwnedCat? get adoptCat => _adoptId == null ? null : game.catById(_adoptId!);
+
+  void askAdopt(int catId) {
+    if (game.cats.length <= 1) {
+      _showToast('마지막 고양이는 입양 보낼 수 없어요');
+    } else {
+      _statCatId = null;
+      _adoptId = catId;
+    }
+    notifyListeners();
+  }
+
+  void cancelAdopt() {
+    _adoptId = null;
+    notifyListeners();
+  }
+
+  void confirmAdopt() {
+    final cat = adoptCat;
+    _adoptId = null;
+    if (cat == null) return;
+    final gold = game.adopt(cat.id);
+    if (gold != null) _showToast('${withParticle(cat.name, '이', '가')} 새 가족에게 갔어요 · 골드 +$gold');
     notifyListeners();
   }
 

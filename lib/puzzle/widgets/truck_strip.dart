@@ -14,11 +14,15 @@ class TruckStrip extends StatelessWidget {
   const TruckStrip({
     super.key,
     required this.loaded,
+    this.extra = 0,
     required this.slots,
     required this.breed,
   });
 
   final List<FurnitureKind> loaded;
+
+  /// Extra pieces loaded after the clear, shown as "+N".
+  final int extra;
   final int slots;
   final CatBreed breed;
 
@@ -32,7 +36,7 @@ class TruckStrip extends StatelessWidget {
         alignment: Alignment.bottomCenter,
         child: TweenAnimationBuilder<double>(
           // A small hop each time something is loaded.
-          key: ValueKey(loaded.length),
+          key: ValueKey(loaded.length + extra),
           tween: Tween(begin: 1, end: 0),
           duration: const Duration(milliseconds: 420),
           curve: Curves.easeOut,
@@ -70,6 +74,21 @@ class TruckStrip extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (extra > 0)
+                  Positioned(
+                    left: w * 0.5,
+                    top: 0,
+                    child: Container(
+                      key: const ValueKey('truck-extra'),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Palette.mint,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Palette.outline, width: 2),
+                      ),
+                      child: Text('+$extra', style: gameText(14, weight: FontWeight.w900)),
+                    ),
+                  ),
               ],
             ),
           ),

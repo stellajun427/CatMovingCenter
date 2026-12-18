@@ -8,6 +8,7 @@ import '../../app/game_scope.dart';
 import '../../app/pages.dart';
 import '../../app/palette.dart';
 import '../../core/models/catalog.dart';
+import '../../core/models/economy.dart';
 import '../../core/models/stage_data.dart';
 import '../../widgets/game_ui.dart';
 import '../controllers/puzzle_controller.dart';
@@ -52,8 +53,9 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
 
   /// A little buzz when a piece of furniture is loaded onto the truck.
   void _buzz() {
-    if (c.collected.length > _seenLoaded) {
-      _seenLoaded = c.collected.length;
+    final loaded = c.collected.length + c.extras.length;
+    if (loaded > _seenLoaded) {
+      _seenLoaded = loaded;
       HapticFeedback.mediumImpact();
     }
   }
@@ -108,6 +110,20 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
 
   Cell? _cellAt(Offset local) => BoardLayout(_boardSize).cellAt(local);
 
+  bool _shop = false;
+
+  void _tapPunch() {
+    if (c.togglePunch()) return;
+    // None left: offer to buy some. The clock waits meanwhile.
+    setState(() => _shop = true);
+    c.held = true;
+  }
+
+  void _closeShop() {
+    setState(() => _shop = false);
+    c.held = false;
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -124,7 +140,7 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
               children: [
                 Column(
                   children: [
-                    _Hud(c: c, onPause: c.pause),
+                    _Hud(c: c, onPause: c.pause, onStop: c.stopNow),
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
@@ -136,7 +152,16 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
                           final boardH = cell * PuzzleController.rows;
                           final spare = outer.maxHeight - boardH;
                           final house = c.game.houseCats;
-                          final board = _board();
+                          final board = DecoratedBox(
+                            position: DecorationPosition.foreground,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              border: c.punchMode
+                                  ? Border.all(color: Palette.pinkShadow, width: 4)
+                                  : null,
+                            ),
+                            child: _board(),
+                          );
                           if (spare < 70) return board;
                           return Column(
                             children: [
@@ -145,6 +170,7 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
                                   padding: const EdgeInsets.only(bottom: 6),
                                   child: TruckStrip(
                                     loaded: c.collected,
+                                    extra: c.extras.length,
                                     slots: StageDef.goal,
                                     breed: house.isEmpty ? CatBreed.cheese : house.first.breed,
                                   ),
@@ -156,14 +182,58 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
                         }),
                       ),
                     ),
+                    _ItemBar(c: c, onPunch: _tapPunch),
                   ],
                 ),
+                if (c.clearFlash > 0 && c.phase != PuzzlePhase.ended)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Center(
+                        child: Opacity(
+                          opacity: (c.clearFlash / 0.4).clamp(0.0, 1.0),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const _Banner(text: '이사 완료!', color: Palette.mint),
+                              const SizedBox(height: 10),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: Palette.panel,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: Palette.panelBorder, width: 2),
+                                ),
+                                child: Text('남은 시간 동안 추가 가구도 옮길 수 있어요',
+                                    style: gameText(13.5, weight: FontWeight.w800)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (_shop) ...[
+                  Positioned.fill(child: Scrim(onTap: _closeShop)),
+                  Center(
+                    child: _PunchShop(
+                      onClose: _closeShop,
+                      onBuy: (bundle) {
+                        if (c.game.buyPunches(bundle: bundle)) {
+                          _closeShop();
+                        } else {
+                          setState(() {});
+                        }
+                      },
+                    ),
+                  ),
+                ],
                 if (c.phase == PuzzlePhase.ready)
                   _Countdown(left: c.readyLeft, tip: c.stage.number <= 2),
                 if (c.paused) ...[
                   const Positioned.fill(child: Scrim()),
                   Center(
                     child: _PauseCard(
+                      cleared: c.cleared,
                       onResume: c.resume,
                       onQuit: c.giveUp,
                     ),
@@ -189,7 +259,9 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
                         ? _ClearCard(
                             stage: widget.stage,
                             collected: c.collected,
+                            extras: c.extras,
                             reward: c.reward,
+                            diamonds: c.rewardDiamonds,
                             onHome: () => AppNav.backToHome(context),
                             onStages: () => AppNav.backToStages(context),
                           )
@@ -211,9 +283,10 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
 
 /// Top of the game: pause, the job name, the clock and the furniture slots.
 class _Hud extends StatelessWidget {
-  const _Hud({required this.c, required this.onPause});
+  const _Hud({required this.c, required this.onPause, required this.onStop});
   final PuzzleController c;
   final VoidCallback onPause;
+  final VoidCallback onStop;
 
   @override
   Widget build(BuildContext context) {
@@ -280,6 +353,13 @@ class _Hud extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
+          if (c.cleared)
+            _ExtraCard(
+              next: c.phase == PuzzlePhase.ended ? null : c.nextFurniture,
+              got: c.extras.length,
+              onStop: onStop,
+            )
+          else
           Row(
             children: [
               for (var i = 0; i < stage.furniture.length; i++)
@@ -302,6 +382,219 @@ class _Hud extends StatelessWidget {
   bool _gotCount(FurnitureKind kind, int i) {
     final before = c.stage.furniture.take(i).where((k) => k == kind).length;
     return c.collected.where((k) => k == kind).length > before;
+  }
+}
+
+/// After the clear: the next extra piece and a button to stop.
+class _ExtraCard extends StatelessWidget {
+  const _ExtraCard({required this.next, required this.got, required this.onStop});
+  final FurnitureKind? next;
+  final int got;
+  final VoidCallback onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('extra-card'),
+      height: 58,
+      padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFE3F7EF),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Palette.mintShadow, width: 2.5),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 48,
+            child: next == null ? null : FurnitureThumb(kind: next!),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('추가 가구', style: gameText(11.5, color: Palette.mintShadow, weight: FontWeight.w900)),
+                Text(next == null ? '-' : FurnitureInfo.of(next!).name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: gameText(15, weight: FontWeight.w900)),
+              ],
+            ),
+          ),
+          if (got > 0)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Text('+$got',
+                  key: const ValueKey('extra-count'),
+                  style: gameText(18, color: Palette.mintShadow, weight: FontWeight.w900)),
+            ),
+          PillButton(
+            key: const ValueKey('stop-now'),
+            label: '그만하기',
+            color: Palette.panel,
+            onTap: onStop,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Items under the board. For now only 냥냥펀치; more can be added here.
+class _ItemBar extends StatelessWidget {
+  const _ItemBar({required this.c, required this.onPunch});
+  final PuzzleController c;
+  final VoidCallback onPunch;
+
+  @override
+  Widget build(BuildContext context) {
+    final left = Economy.punchesPerStage - c.punchesUsed;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+      child: Row(
+        children: [
+          _ItemButton(
+            key: const ValueKey('punch'),
+            icon: Icons.back_hand_rounded,
+            count: c.game.punches,
+            active: c.punchMode,
+            enabled: c.canUsePunch && c.phase != PuzzlePhase.ended,
+            onTap: onPunch,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              c.punchMode
+                  ? '부술 블럭을 눌러요 (다시 누르면 취소)'
+                  : (c.canUsePunch ? '냥냥펀치 · 이번 판 $left번 더 쓸 수 있어요' : '냥냥펀치는 한 판에 3번까지예요'),
+              style: gameText(12.5,
+                  color: c.punchMode ? Palette.pinkShadow : Palette.textSoft,
+                  weight: FontWeight.w800),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ItemButton extends StatelessWidget {
+  const _ItemButton({
+    super.key,
+    required this.icon,
+    required this.count,
+    required this.active,
+    required this.enabled,
+    required this.onTap,
+  });
+  final IconData icon;
+  final int count;
+  final bool active;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: enabled || active ? onTap : null,
+      child: Opacity(
+        opacity: enabled || active ? 1 : 0.45,
+        child: SizedBox(
+          width: 58,
+          height: 50,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  color: active ? Palette.pink : Palette.panel,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Palette.outline, width: 2.5),
+                  boxShadow: const [BoxShadow(color: Color(0x33000000), offset: Offset(0, 3))],
+                ),
+                child: Icon(icon, size: 26, color: Palette.outline),
+              ),
+              Positioned(
+                right: 0,
+                bottom: -2,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: count > 0 ? Palette.yellow : Palette.gem,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Palette.outline, width: 2),
+                  ),
+                  child: count > 0
+                      ? Text('$count', style: gameText(12, weight: FontWeight.w900))
+                      : const Icon(Icons.add_rounded, size: 14, color: Palette.outline),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Buy 냥냥펀치 with diamonds, from inside a stage.
+class _PunchShop extends StatelessWidget {
+  const _PunchShop({required this.onClose, required this.onBuy});
+  final VoidCallback onClose;
+  final void Function(bool bundle) onBuy;
+
+  @override
+  Widget build(BuildContext context) {
+    final game = GameScope.of(context);
+    final (n, bundlePrice) = Economy.punchBundle;
+    Widget row(String label, int price, bool bundle, Key key) => Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Row(
+            children: [
+              const Icon(Icons.back_hand_rounded, size: 22, color: Palette.outline),
+              const SizedBox(width: 8),
+              Expanded(child: Text(label, style: gameText(15, weight: FontWeight.w900))),
+              PillButton(
+                key: key,
+                label: '$price',
+                leading: const DiamondIcon(size: 18),
+                color: Palette.gem,
+                enabled: game.diamonds >= price,
+                onTap: () => onBuy(bundle),
+              ),
+            ],
+          ),
+        );
+    return PopCard(
+      key: const ValueKey('punch-shop'),
+      width: 300,
+      onClose: onClose,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('냥냥펀치가 없어요', textAlign: TextAlign.center, style: gameText(19, weight: FontWeight.w900)),
+          const SizedBox(height: 4),
+          Text('블럭 하나를 부숴요. 시간은 잠시 멈춰 있어요',
+              textAlign: TextAlign.center, style: gameText(12.5, color: Palette.textSoft)),
+          row('1개', Economy.punchPrice, false, const ValueKey('buy-punch-1')),
+          row('$n개', bundlePrice, true, const ValueKey('buy-punch-5')),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text('가진 다이아 ', style: gameText(12.5, color: Palette.textSoft)),
+              const DiamondIcon(size: 14),
+              Text(' ${game.diamonds}', style: gameText(12.5, weight: FontWeight.w900)),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -421,7 +714,8 @@ class _Banner extends StatelessWidget {
 }
 
 class _PauseCard extends StatelessWidget {
-  const _PauseCard({required this.onResume, required this.onQuit});
+  const _PauseCard({required this.cleared, required this.onResume, required this.onQuit});
+  final bool cleared;
   final VoidCallback onResume;
   final VoidCallback onQuit;
 
@@ -435,7 +729,8 @@ class _PauseCard extends StatelessWidget {
         children: [
           Text('잠깐 쉬어요', style: gameText(20, weight: FontWeight.w900)),
           const SizedBox(height: 6),
-          Text('그만두면 이번 의뢰는 실패로 끝나요',
+          Text(cleared ? '지금 그만둬도 받은 보상과 가구는 그대로예요' : '그만두면 이번 의뢰는 실패로 끝나요',
+              textAlign: TextAlign.center,
               style: gameText(12.5, color: Palette.textSoft)),
           const SizedBox(height: 14),
           PillButton(
@@ -449,7 +744,7 @@ class _PauseCard extends StatelessWidget {
           const SizedBox(height: 8),
           PillButton(
             key: const ValueKey('give-up'),
-            label: '그만두기',
+            label: cleared ? '그만하기' : '그만두기',
             icon: Icons.close_rounded,
             color: Palette.panel,
             onTap: onQuit,
@@ -464,14 +759,18 @@ class _ClearCard extends StatelessWidget {
   const _ClearCard({
     required this.stage,
     required this.collected,
+    required this.extras,
     required this.reward,
+    required this.diamonds,
     required this.onHome,
     required this.onStages,
   });
 
   final StageDef stage;
   final List<FurnitureKind> collected;
+  final List<FurnitureKind> extras;
   final int reward;
+  final int diamonds;
   final VoidCallback onHome;
   final VoidCallback onStages;
 
@@ -498,6 +797,33 @@ class _ClearCard extends StatelessWidget {
                 ),
             ],
           ),
+          if (extras.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              key: const ValueKey('clear-extras'),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFE3F7EF),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Palette.mintShadow, width: 2),
+              ),
+              child: Row(
+                children: [
+                  Text('추가 가구 +${extras.length}',
+                      style: gameText(13, color: Palette.mintShadow, weight: FontWeight.w900)),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      _names(extras),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: gameText(12, weight: FontWeight.w800),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -505,8 +831,18 @@ class _ClearCard extends StatelessWidget {
               const CoinIcon(size: 22),
               const SizedBox(width: 6),
               Text('+$reward', style: gameText(22, weight: FontWeight.w900)),
+              if (diamonds > 0) ...[
+                const SizedBox(width: 14),
+                const DiamondIcon(size: 22),
+                const SizedBox(width: 6),
+                Text('+$diamonds',
+                    key: const ValueKey('clear-diamonds'),
+                    style: gameText(22, weight: FontWeight.w900)),
+              ],
             ],
           ),
+          if (diamonds > 0)
+            Text('첫 이사 보너스!', style: gameText(12, color: Palette.gemDark, weight: FontWeight.w900)),
           const SizedBox(height: 4),
           Text('가구는 집의 가구 탭에 들어갔어요', style: gameText(12, color: Palette.textSoft)),
           const SizedBox(height: 14),
@@ -537,6 +873,17 @@ class _ClearCard extends StatelessWidget {
       ),
     );
   }
+}
+
+String _names(List<FurnitureKind> kinds) {
+  final counts = <FurnitureKind, int>{};
+  for (final k in kinds) {
+    counts[k] = (counts[k] ?? 0) + 1;
+  }
+  return [
+    for (final e in counts.entries)
+      e.value > 1 ? '${FurnitureInfo.of(e.key).name} ×${e.value}' : FurnitureInfo.of(e.key).name,
+  ].join(', ');
 }
 
 class _FailCard extends StatelessWidget {

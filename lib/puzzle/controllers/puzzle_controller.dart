@@ -4,7 +4,9 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/controllers/game_controller.dart';
 import '../../core/models/catalog.dart';
+import '../../core/models/economy.dart';
 import '../../core/models/stage_data.dart';
+import '../../core/services/game_service.dart';
 import '../models/board.dart';
 import '../models/puzzle_fx.dart';
 import '../services/puzzle_service.dart';
@@ -17,7 +19,8 @@ class PuzzleController extends ChangeNotifier {
     required this.game,
     required this.stage,
     math.Random? random,
-  }) : _service = PuzzleService(random: random) {
+  })  : _service = PuzzleService(random: random),
+        _rng = random ?? math.Random() {
     board = _service.generate(cols, rows, stage.colors);
     _service.placeBoxes(board, stage.boxes, stage.boxHp, stage.colors);
     timeLeft = stage.seconds.toDouble();
@@ -32,6 +35,7 @@ class PuzzleController extends ChangeNotifier {
   final GameController game;
   final StageDef stage;
   final PuzzleService _service;
+  final math.Random _rng;
   late Board board;
 
   PuzzlePhase _phase = PuzzlePhase.ready;
@@ -41,6 +45,28 @@ class PuzzleController extends ChangeNotifier {
 
   /// Gold paid out on clear.
   int reward = 0;
+
+  /// Diamonds for a first clear (0 on a replay).
+  int rewardDiamonds = 0;
+
+  /// The three pieces are moved: the job counts as done. Play goes on until
+  /// the clock runs out or the player stops, for extra furniture.
+  bool _cleared = false;
+  bool get cleared => _cleared;
+
+  /// Furniture moved after the clear. Each piece is kept right away.
+  final List<FurnitureKind> extras = [];
+  FurnitureKind? _extraNext;
+
+  /// Seconds left on the "이사 완료" flash shown at the clear.
+  double clearFlash = 0;
+
+  // ------------------------------------------------------------ items
+
+  /// 냥냥펀치 is armed: the next tap breaks one block.
+  bool punchMode = false;
+  int punchesUsed = 0;
+  bool get canUsePunch => punchesUsed < Economy.punchesPerStage;
 
   bool _paused = false;
   bool get paused => _paused;
@@ -53,8 +79,9 @@ class PuzzleController extends ChangeNotifier {
 
   /// How many of [StageDef.furniture] have been dropped in.
   int dropped = 0;
-  FurnitureKind? get nextFurniture =>
-      dropped < stage.furniture.length ? stage.furniture[dropped] : null;
+  FurnitureKind? get nextFurniture => dropped < stage.furniture.length
+      ? stage.furniture[dropped]
+      : (_cleared ? _extraNext : null);
   double _spawnClock = 0;
 
   /// Drawing offsets in cells (where a block or piece is drawn, relative to
@@ -91,9 +118,18 @@ class PuzzleController extends ChangeNotifier {
 
   // ----------------------------------------------------------------- clock
 
+  /// The clock stops while the item shop is open.
+  bool _held = false;
+  bool get held => _held;
+  set held(bool v) {
+    _held = v;
+    notifyListeners();
+  }
+
   void tick(double dt) {
-    if (_paused) return;
+    if (_paused || _held) return;
     time += dt;
+    if (clearFlash > 0) clearFlash = math.max(0, clearFlash - dt);
     _animate(dt);
     switch (_phase) {
       case PuzzlePhase.ready:
@@ -134,7 +170,7 @@ class PuzzleController extends ChangeNotifier {
     timeLeft -= dt;
     if (timeLeft <= 0) {
       timeLeft = 0;
-      _finish(PuzzleResult.failed);
+      _finish(_cleared ? PuzzleResult.cleared : PuzzleResult.failed);
     }
   }
 
@@ -181,11 +217,15 @@ class PuzzleController extends ChangeNotifier {
 
   // ----------------------------------------------------------------- input
 
-  bool get acceptsInput => _phase == PuzzlePhase.idle && !_paused;
+  bool get acceptsInput => _phase == PuzzlePhase.idle && !_paused && !_held;
 
   /// A tap on a cell: select it, or swap with the selected neighbour.
   void tapCell(Cell cell) {
     if (!acceptsInput) return;
+    if (punchMode) {
+      _punch(cell);
+      return;
+    }
     final s = selected;
     if (s != null && _service.adjacent(s, cell)) {
       trySwap(s, cell);
@@ -197,7 +237,7 @@ class PuzzleController extends ChangeNotifier {
 
   /// Finger put down on a cell (start of a swipe).
   void pressCell(Cell cell) {
-    if (!acceptsInput) return;
+    if (!acceptsInput || punchMode) return;
     if (board.tile(cell.$1, cell.$2) != null) {
       selected = cell;
       notifyListeners();
@@ -208,7 +248,7 @@ class PuzzleController extends ChangeNotifier {
   /// Returns true if the drag started a swap.
   bool dragTo(Cell cell) {
     final s = selected;
-    if (!acceptsInput || s == null || s == cell) return false;
+    if (!acceptsInput || punchMode || s == null || s == cell) return false;
     return _service.adjacent(s, cell) && trySwap(s, cell);
   }
 
@@ -277,12 +317,14 @@ class PuzzleController extends ChangeNotifier {
           pops.add(PopFx(r.tile.color, r.tile.special, r.row, r.col));
         }
         offsets.remove(p.id);
-        collected.add(p.kind);
+        if (_cleared) {
+          extras.add(p.kind);
+          game.extraFurniture(p.kind);
+        } else {
+          collected.add(p.kind);
+        }
       }
-      if (collected.length >= StageDef.goal) {
-        _finish(PuzzleResult.cleared);
-        return;
-      }
+      if (!_cleared && collected.length >= StageDef.goal) _clear();
       _needGravity = true;
       _wait = 0.3;
       return;
@@ -349,6 +391,7 @@ class PuzzleController extends ChangeNotifier {
     if (spawned == null) return; // no room yet, try again next frame
     final (piece, removed) = spawned;
     dropped++;
+    if (_cleared) _extraNext = _rollExtra();
     _spawnClock = 0;
     for (final r in removed) {
       pops.add(PopFx(r.tile.color, r.tile.special, r.row, r.col, crushed: true));
@@ -363,6 +406,84 @@ class PuzzleController extends ChangeNotifier {
     _phase = PuzzlePhase.settle;
   }
 
+  // ------------------------------------------------------- after the clear
+
+  /// The third piece is on the truck: pay now, then keep playing for extras.
+  void _clear() {
+    _cleared = true;
+    final ClearReward r =
+        game.stageCleared(stage, List.of(collected), timeLeft.ceil());
+    reward = r.gold;
+    rewardDiamonds = r.diamonds;
+    clearFlash = 1.6;
+    _extraNext = _rollExtra();
+    _spawnClock = 0;
+  }
+
+  FurnitureKind _rollExtra() {
+    final pool = stage.pool;
+    return pool[_rng.nextInt(pool.length)];
+  }
+
+  /// "그만하기" after the clear: ends the job and keeps everything.
+  void stopNow() {
+    if (!_cleared) return;
+    _paused = false;
+    _finish(PuzzleResult.cleared);
+    _showResult = true;
+    notifyListeners();
+  }
+
+  // ------------------------------------------------------------- items
+
+  /// The paw button: arms 냥냥펀치, or puts it away again. Returns false
+  /// when the player has none (the page then offers to buy some).
+  bool togglePunch() {
+    if (punchMode) {
+      punchMode = false;
+      notifyListeners();
+      return true;
+    }
+    if (!acceptsInput || !canUsePunch) return true;
+    if (game.punches <= 0) return false;
+    punchMode = true;
+    selected = null;
+    notifyListeners();
+    return true;
+  }
+
+  void _punch(Cell cell) {
+    final (r, c) = cell;
+    // Furniture can't be hit, and an empty cell has nothing to break.
+    if (board.piece(r, c) != null || board.tile(r, c) == null) return;
+    if (!game.usePunch()) {
+      punchMode = false;
+      notifyListeners();
+      return;
+    }
+    final res = _service.punch(board, r, c)!;
+    punchMode = false;
+    punchesUsed++;
+    hint = null;
+    _idleTime = 0;
+    floats.add(FloatText('냥냥펀치!', r.toDouble(), c + 0.5));
+    for (final x in res.removed) {
+      pops.add(PopFx(x.tile.color, x.tile.special, x.row, x.col));
+    }
+    for (final b in res.blasts) {
+      blasts.add(BlastFx(b.special, b.row, b.col));
+    }
+    for (final h in res.boxHits) {
+      boxShake[h.tile.id] = 0.3;
+    }
+    _swapped = {};
+    _combo = 0;
+    _needGravity = true;
+    _wait = 0.15;
+    _phase = PuzzlePhase.settle;
+    notifyListeners();
+  }
+
   // ------------------------------------------------------------- the end
 
   void _finish(PuzzleResult result) {
@@ -371,10 +492,8 @@ class PuzzleController extends ChangeNotifier {
     _result = result;
     selected = null;
     hint = null;
+    punchMode = false;
     _endDelay = result == PuzzleResult.cleared ? 1.1 : 0.6;
-    if (result == PuzzleResult.cleared) {
-      reward = game.stageCleared(stage, List.of(collected), timeLeft.ceil());
-    }
     notifyListeners();
   }
 
@@ -398,10 +517,11 @@ class PuzzleController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Quit from the pause menu: counts as a failed job.
+  /// Quit from the pause menu: a failed job, unless it was already cleared
+  /// (then nothing is lost).
   void giveUp() {
     _paused = false;
-    _finish(PuzzleResult.failed);
+    _finish(_cleared ? PuzzleResult.cleared : PuzzleResult.failed);
     _showResult = true;
     notifyListeners();
   }

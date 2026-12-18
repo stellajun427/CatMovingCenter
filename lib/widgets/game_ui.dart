@@ -89,6 +89,118 @@ class StarRow extends StatelessWidget {
   }
 }
 
+/// Furniture stars (its upgrade level), in mint so they don't look like a
+/// cat's stars.
+class FurnitureStars extends StatelessWidget {
+  const FurnitureStars({super.key, required this.stars, this.size = 12, this.showEmpty = true});
+  final int stars;
+  final double size;
+  final bool showEmpty;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < (showEmpty ? 5 : stars); i++)
+          Icon(i < stars ? Icons.star_rounded : Icons.star_outline_rounded,
+              size: size,
+              color: i < stars ? Palette.mintShadow : Palette.panelBorder),
+      ],
+    );
+  }
+}
+
+/// A purple gem, the diamond currency.
+class DiamondIcon extends StatelessWidget {
+  const DiamondIcon({super.key, this.size = 18});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(size: Size.square(size), painter: _GemPainter());
+}
+
+class _GemPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final top = h * 0.16;
+    final mid = h * 0.40;
+    final outline = Path()
+      ..moveTo(w * 0.26, top)
+      ..lineTo(w * 0.74, top)
+      ..lineTo(w * 0.96, mid)
+      ..lineTo(w * 0.5, h * 0.92)
+      ..lineTo(w * 0.04, mid)
+      ..close();
+    canvas.drawPath(outline, Paint()..color = Palette.gem);
+    // Facets.
+    final crown = Path()
+      ..moveTo(w * 0.26, top)
+      ..lineTo(w * 0.74, top)
+      ..lineTo(w * 0.96, mid)
+      ..lineTo(w * 0.04, mid)
+      ..close();
+    canvas.drawPath(crown, Paint()..color = Palette.gemLight);
+    final side = Path()
+      ..moveTo(w * 0.5, mid)
+      ..lineTo(w * 0.96, mid)
+      ..lineTo(w * 0.5, h * 0.92)
+      ..close();
+    canvas.drawPath(side, Paint()..color = Palette.gemDark.withValues(alpha: 0.55));
+    final line = Paint()
+      ..color = Palette.outline
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.08
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawPath(outline, line);
+    canvas.drawLine(Offset(w * 0.04, mid), Offset(w * 0.96, mid), line..strokeWidth = w * 0.05);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Diamonds owned. Tapping it opens the shop.
+class DiamondPill extends StatelessWidget {
+  const DiamondPill({super.key, required this.diamonds, this.onTap});
+  final int diamonds;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(6, 5, 8, 5),
+        decoration: _pillDecoration,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const DiamondIcon(size: 22),
+            const SizedBox(width: 5),
+            Text('$diamonds',
+                key: const ValueKey('diamond-label'),
+                style: const TextStyle(
+                    color: Palette.text, fontSize: 17, fontWeight: FontWeight.w900)),
+            if (onTap != null) ...[
+              const SizedBox(width: 4),
+              Container(
+                width: 18,
+                height: 18,
+                decoration: const BoxDecoration(color: Palette.gem, shape: BoxShape.circle),
+                child: const Icon(Icons.add_rounded, size: 15, color: Palette.outline),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// A cat's face in its own coat colours.
 class CatPortrait extends StatelessWidget {
   const CatPortrait({super.key, required this.breed, this.size = 56, this.happy = false});

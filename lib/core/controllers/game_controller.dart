@@ -59,6 +59,17 @@ class GameController extends ChangeNotifier {
   List<OwnedCat> get storedCats => _save.storedCats;
   OwnedCat? get nextArrival => _arrivals.firstOrNull;
   int get offlineGold => _offlineGold;
+  int get diamonds => _save.diamonds;
+  int get punches => _save.punches;
+
+  /// Today's attendance reward, until the player has seen it.
+  Attendance? attendance;
+
+  /// Furniture whose upgrade just finished, not yet shown.
+  final List<FurnitureKind> finishedUpgrades = [];
+
+  DateTime get now => _clock();
+  int get _nowMs => _clock().millisecondsSinceEpoch;
 
   double get goldPerMinute => _service.housePerMinute(_save);
   double catPerMinute(OwnedCat cat) => _service.catPerMinute(_save, cat);
@@ -83,6 +94,7 @@ class GameController extends ChangeNotifier {
     }
     _save.lastSeenMillis = now.millisecondsSinceEpoch;
     _checkVisit(now);
+    _checkUpgrade();
     _ready = true;
     if (runTimers) {
       _payoutTimer = Timer.periodic(
@@ -98,7 +110,8 @@ class GameController extends ChangeNotifier {
     final now = _clock();
     _offlineGold += _service.earnOffline(_save, now.millisecondsSinceEpoch);
     _checkVisit(now);
-    _changed();
+    _checkUpgrade();
+    _changed(saveNow: true);
   }
 
   /// The app went to the background: save right away.
@@ -112,6 +125,28 @@ class GameController extends ChangeNotifier {
     _service.refreshOffers(_save, dayKey(now));
     final cat = _service.dailyVisit(_save, now);
     if (cat != null) _arrivals.add(cat);
+    final a = _service.attend(_save, dayKey(now));
+    if (a != null) attendance = a;
+  }
+
+  void _checkUpgrade() {
+    final k = _service.finishUpgrade(_save, _nowMs);
+    if (k != null) finishedUpgrades.add(k);
+  }
+
+  void attendanceShown() {
+    attendance = null;
+    notifyListeners();
+  }
+
+  FurnitureKind? takeFinishedUpgrade() =>
+      finishedUpgrades.isEmpty ? null : finishedUpgrades.removeAt(0);
+
+  /// Time until the next daily cat (local midnight).
+  Duration get nextCatIn {
+    final t = _clock();
+    final midnight = DateTime(t.year, t.month, t.day + 1);
+    return midnight.difference(t);
   }
 
   /// Cats in the house earn gold (called every few seconds).
@@ -124,15 +159,19 @@ class GameController extends ChangeNotifier {
       // pay the time away as offline gold instead of one small payout.
       _offlineGold += _service.earnOffline(_save, now.millisecondsSinceEpoch);
       _checkVisit(now);
-      _changed();
+      _checkUpgrade();
+      _changed(saveNow: true);
       return;
     }
     // A new day while the app stays open: new cat, new furniture lists.
     if (_save.lastVisitDay != dayKey(now)) _checkVisit(now);
+    final before = finishedUpgrades.length;
+    _checkUpgrade();
+    final upgraded = finishedUpgrades.length > before;
     lastPayout = _service.earn(_save, seconds ?? Economy.payoutSeconds.toDouble());
     _save.lastSeenMillis = _clock().millisecondsSinceEpoch;
     if (lastPayout.isNotEmpty) payoutSerial++;
-    _changed();
+    _changed(saveNow: upgraded);
   }
 
   void arrivalShown() {
@@ -204,11 +243,28 @@ class GameController extends ChangeNotifier {
   UpgradeBlock upgradeBlock(FurnitureKind kind) =>
       _service.upgradeBlock(_save, kind);
 
+  /// Pays the gold and starts a timed upgrade of [kind].
   bool upgrade(FurnitureKind kind) {
-    final ok = _service.upgrade(_save, kind);
-    if (ok) _changed();
+    final ok = _service.startUpgrade(_save, kind, _nowMs);
+    if (ok) _changed(saveNow: true);
     return ok;
   }
+
+  FurnitureKind? get upgrading => _save.upgradeKind;
+  Duration? get upgradeLeft => _service.upgradeLeft(_save, _nowMs);
+  int? get speedUpCost => _service.speedUpCost(_save, _nowMs);
+
+  /// Finishes the running upgrade now (free under 10 minutes, else diamonds).
+  bool speedUp() {
+    final k = _service.speedUp(_save, _nowMs);
+    if (k == null) return false;
+    _changed(saveNow: true);
+    return true;
+  }
+
+  /// Furniture stars: each owned kind's star level, counted once.
+  int get starSum => _service.starSum(_save);
+  int missingStars(StageDef stage) => _service.missingStars(_save, stage);
 
   // ------------------------------------------------------------ house
 
@@ -229,10 +285,44 @@ class GameController extends ChangeNotifier {
   bool swapCats(int storedId, int houseId) =>
       _done(_service.swap(_save, storedId, houseId));
 
-  bool _done(bool ok) {
-    if (ok) _changed();
+  bool _done(bool ok, {bool saveNow = false}) {
+    if (ok) _changed(saveNow: saveNow);
     return ok;
   }
+
+  int? get callCost => _service.callCost(_save, dayKey(_clock()));
+  int get callsLeft => _service.callsLeft(_save, dayKey(_clock()));
+
+  /// Pays diamonds and calls a cat right now. The new cat is shown like a
+  /// daily visitor.
+  OwnedCat? callNow() {
+    final cat = _service.callNow(_save, _clock());
+    if (cat == null) return null;
+    _arrivals.add(cat);
+    _changed(saveNow: true);
+    return cat;
+  }
+
+  /// Sends a cat to a new family; returns the gold, or null.
+  int? adopt(int catId) {
+    final gold = _service.adopt(_save, catId);
+    if (gold != null) _changed(saveNow: true);
+    return gold;
+  }
+
+  // ------------------------------------------------------------ shop
+
+  bool buyGold(int pack) => _done(_service.buyGold(_save, pack), saveNow: true);
+
+  void buyDiamonds(int pack) {
+    _service.buyDiamonds(_save, pack);
+    _changed(saveNow: true);
+  }
+
+  bool buyPunches({bool bundle = false}) =>
+      _done(_service.buyPunches(_save, bundle: bundle), saveNow: true);
+
+  bool usePunch() => _done(_service.usePunch(_save), saveNow: true);
 
   // ------------------------------------------------------------ stages
 
@@ -249,22 +339,30 @@ class GameController extends ChangeNotifier {
     return ok;
   }
 
-  /// Records a cleared stage and returns the gold reward.
-  int stageCleared(
+  /// Records a cleared stage and returns what it paid.
+  ClearReward stageCleared(
       StageDef stage, List<FurnitureKind> collected, int secondsLeft) {
     final reward = _service.stageCleared(_save, stage, collected, secondsLeft);
-    _changed();
+    _changed(saveNow: true);
     return reward;
+  }
+
+  /// A piece moved after the stage was cleared: kept right away.
+  void extraFurniture(FurnitureKind kind) {
+    _service.addFurniture(_save, [kind]);
+    _changed(saveNow: true);
   }
 
   // ------------------------------------------------------------ saving
 
-  void _changed() {
+  /// [saveNow] writes the save straight away (stage clear, upgrades,
+  /// purchases) instead of shortly after.
+  void _changed({bool saveNow = false}) {
     if (_disposed) return;
     notifyListeners();
     if (!_ready) return;
     _saveTimer?.cancel();
-    if (runTimers) {
+    if (runTimers && !saveNow) {
       _saveTimer = Timer(const Duration(milliseconds: 600), flush);
     } else {
       unawaited(flush());

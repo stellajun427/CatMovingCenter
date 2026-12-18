@@ -24,7 +24,19 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
-  /// Title -> house, with the "a new cat came" card closed.
+  /// Closes the attendance and "a new cat came" cards.
+  Future<void> closeWelcome(WidgetTester tester) async {
+    for (var i = 0; i < 6; i++) {
+      final key = find.byKey(const ValueKey('attendance-ok')).evaluate().isNotEmpty
+          ? 'attendance-ok'
+          : (find.byKey(const ValueKey('arrival-ok')).evaluate().isNotEmpty ? 'arrival-ok' : null);
+      if (key == null) return;
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+    }
+  }
+
+  /// Title -> house, with the attendance and "a new cat came" cards closed.
   Future<GameController> openHome(WidgetTester tester, {GameController? game}) async {
     phone(tester);
     game ??= await newGame(tester);
@@ -32,10 +44,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('title-tap')));
     await tester.pumpAndSettle();
-    while (find.byKey(const ValueKey('arrival-ok')).evaluate().isNotEmpty) {
-      await tester.tap(find.byKey(const ValueKey('arrival-ok')));
-      await tester.pumpAndSettle();
-    }
+    await closeWelcome(tester);
     return game;
   }
 
@@ -49,12 +58,17 @@ void main() {
     expect(find.text('화면을 터치해서 시작'), findsOneWidget);
   });
 
-  testWidgets('first visit: a cat arrives, then the house with the nav bar', (tester) async {
+  testWidgets('first visit: attendance diamonds, a cat arrives, then the house', (tester) async {
     phone(tester);
     final game = await newGame(tester);
     await tester.pumpWidget(CatMovingApp(animate: false, game: game));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('title-tap')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('attendance-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('arrival-card')), findsNothing);
+    expect(game.diamonds, 10);
+    await tester.tap(find.byKey(const ValueKey('attendance-ok')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('arrival-card')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('arrival-ok')));
@@ -65,6 +79,9 @@ void main() {
 
     expect(find.text('이사 시작!'), findsOneWidget);
     expect(find.byKey(const ValueKey('gold-label')), findsOneWidget);
+    expect(find.byKey(const ValueKey('diamond-label')), findsOneWidget);
+    expect(find.byKey(const ValueKey('next-cat')), findsOneWidget);
+    expect(find.textContaining('다음 고양이까지'), findsOneWidget);
     final furniture = tester.getSize(find.byKey(const ValueKey('nav-furniture')));
     final move = tester.getSize(find.byKey(const ValueKey('nav-move')));
     final cats = tester.getSize(find.byKey(const ValueKey('nav-cats')));
@@ -95,7 +112,7 @@ void main() {
     expect(game.room.placedCount(FurnitureKind.sofa), 0);
   });
 
-  testWidgets('upgrading furniture needs copies and gold', (tester) async {
+  testWidgets('upgrading furniture takes time, and under 10 minutes it can finish free', (tester) async {
     final game = await newGame(tester);
     game.save.counts[FurnitureKind.rug] = 2;
     game.save.gold = 5000;
@@ -106,12 +123,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('detail-copies')), findsOneWidget);
     expect(find.text('2/2'), findsOneWidget);
+    expect(find.byKey(const ValueKey('detail-stars')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('detail-upgrade')));
     await tester.pumpAndSettle();
-    expect(game.level(FurnitureKind.rug), 2);
-    expect(find.text('2/4'), findsOneWidget);
+    // Gold is paid now, the new star comes when the time is up.
     expect(game.gold, lessThan(5000));
-    // Lv.3 needs 4 rugs; nothing happens with 2.
+    expect(game.level(FurnitureKind.rug), 1);
+    expect(game.upgrading, FurnitureKind.rug);
+    expect(find.byKey(const ValueKey('detail-upgrading')), findsOneWidget);
+    expect(find.text('무료 완성'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('detail-speedup')));
+    await tester.pumpAndSettle();
+    expect(game.level(FurnitureKind.rug), 2);
+    expect(game.upgrading, isNull);
+    expect(find.text('2/4'), findsOneWidget);
+    // 3 stars needs 4 rugs; nothing happens with 2.
     await tester.tap(find.byKey(const ValueKey('detail-upgrade')));
     await tester.pumpAndSettle();
     expect(game.level(FurnitureKind.rug), 2);
@@ -218,6 +244,80 @@ void main() {
     expect(find.byType(HomePage), findsOneWidget);
   });
 
+  testWidgets('shop: diamond packs come in free for now, gold costs diamonds', (tester) async {
+    final game = await openHome(tester);
+    final d0 = game.diamonds;
+    final g0 = game.gold;
+    await tester.tap(find.byKey(const ValueKey('diamond-label')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('shop')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('buy-diamonds-0')));
+    await tester.pumpAndSettle();
+    expect(game.diamonds, d0 + 60);
+    await tester.tap(find.byKey(const ValueKey('buy-gold-0')));
+    await tester.pumpAndSettle();
+    expect(game.diamonds, d0 + 50);
+    expect(game.gold, g0 + 500);
+  });
+
+  testWidgets('call now brings a cat for 30, then 60, then 100 diamonds', (tester) async {
+    final game = await openHome(tester);
+    game.save.diamonds = 200;
+    final cats = game.cats.length;
+    for (final cost in [30, 60, 100]) {
+      await tester.tap(find.byKey(const ValueKey('call-now')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('call-card')), findsOneWidget);
+      expect(find.text('부르기 $cost'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('call-yes')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('arrival-card')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('arrival-ok')));
+      await tester.pumpAndSettle();
+    }
+    expect(game.cats.length, cats + 3);
+    expect(game.diamonds, 10);
+    expect(game.callCost, isNull);
+    await tester.tap(find.byKey(const ValueKey('call-now')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('call-card')), findsNothing);
+  });
+
+  testWidgets('a cat can be sent for adoption from the cat list, but not the last one', (tester) async {
+    final game = await openHome(tester);
+    await tester.tap(find.byKey(const ValueKey('nav-cats')));
+    await tester.pumpAndSettle();
+    final cat = game.cats.first;
+    final gold = game.gold;
+    await tester.tap(find.byKey(ValueKey('adopt-${cat.id}')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('adopt-card')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('adopt-yes')));
+    await tester.pumpAndSettle();
+    expect(game.catById(cat.id), isNull);
+    expect(game.gold, greaterThan(gold));
+    expect(game.cats.length, 1);
+    expect(find.byKey(ValueKey('adopt-${game.cats.first.id}')), findsNothing);
+  });
+
+  testWidgets('locked stages show how many furniture stars are missing', (tester) async {
+    final game = await openHome(tester);
+    game.save.clearedStage = 4;
+    await tester.tap(find.byKey(const ValueKey('nav-move')));
+    await tester.pumpAndSettle();
+    // Fresh game: rug and cushion at 1 star = 2 stars. Stage 5 needs 5.
+    expect(game.starSum, 2);
+    expect(find.byKey(const ValueKey('stage-missing-5')), findsOneWidget);
+    expect(find.text('3개 모자라요'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('stage-5')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('stage-detail')), findsNothing);
+    // Cleared stages stay open.
+    await tester.tap(find.byKey(const ValueKey('stage-4')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('stage-detail')), findsOneWidget);
+  });
+
   // Phones from small to very tall: nothing overflows.
   for (final (w, h, dpr) in const [
     (720.0, 1280.0, 2.0), // 360 x 640 dp
@@ -234,8 +334,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('title-tap')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('arrival-card')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('arrival-ok')));
+      expect(find.byKey(const ValueKey('attendance-card')), findsOneWidget);
+      await closeWelcome(tester);
+      await tester.tap(find.byKey(const ValueKey('diamond-label')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('shop')), findsOneWidget);
+      await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('nav-furniture')));
       await tester.pumpAndSettle();

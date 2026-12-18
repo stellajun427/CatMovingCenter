@@ -7,6 +7,7 @@ import '../../app/game_scope.dart';
 import '../../app/pages.dart';
 import '../../app/palette.dart';
 import '../../core/controllers/game_controller.dart';
+import '../../core/korean.dart';
 import '../../core/models/catalog.dart';
 import '../../core/models/economy.dart';
 import '../../core/models/save_data.dart';
@@ -15,6 +16,7 @@ import '../../painters/world_painter.dart';
 import '../../widgets/bottom_nav.dart';
 import '../../widgets/furniture_panel.dart';
 import '../../widgets/game_ui.dart';
+import '../../widgets/shop_cards.dart';
 import '../controllers/home_controller.dart';
 import '../models/home_model.dart';
 
@@ -123,7 +125,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         final panelH = (FurniturePanel.height - FurniturePanel.navOverlap) * panelT;
         final area = Rect.fromLTRB(
           0,
-          padding.top + 58,
+          padding.top + 96,
           size.width,
           size.height - navH - panelH - 10,
         );
@@ -138,7 +140,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         final selected = c.selectedItem;
         final statCat = c.statCat;
         final detail = c.detail;
-        final arrival = c.hasOverlay ? null : _game.nextArrival;
+        final attendance = c.hasOverlay ? null : _game.attendance;
+        final arrival = c.hasOverlay || attendance != null ? null : _game.nextArrival;
+        final adoptCat = c.adoptCat;
 
         return Stack(
           children: [
@@ -167,14 +171,23 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
               child: Row(
                 children: [
                   Flexible(
+                    flex: 3,
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
-                      child: GoldPill(gold: _game.gold, perMinute: _game.goldPerMinute),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          GoldPill(gold: _game.gold, perMinute: _game.goldPerMinute),
+                          const SizedBox(width: 6),
+                          DiamondPill(diamonds: _game.diamonds, onTap: c.openShop),
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Flexible(
+                    flex: 2,
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerRight,
@@ -186,6 +199,22 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                     ),
                   ),
                 ],
+              ),
+            ),
+            // Time until the next cat, above the roof.
+            Positioned(
+              left: 12,
+              right: 12,
+              top: (g.roofPeak.dy - 40).clamp(padding.top + 54, size.height),
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: NextCatPill(
+                    left: _game.nextCatIn,
+                    cost: _game.callCost,
+                    onCall: c.askCall,
+                  ),
+                ),
               ),
             ),
             if (selected != null)
@@ -201,7 +230,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
               Positioned(
                 left: 16,
                 right: 16,
-                top: padding.top + 62,
+                top: padding.top + 100,
                 child: IgnorePointer(child: Center(child: _Toast(c.toast!))),
               ),
             // 가구 tab.
@@ -216,6 +245,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                 child: FurniturePanel(
                   room: c.room,
                   levelOf: _game.level,
+                  upgradeLeftOf: (k) => _game.upgrading == k ? _game.upgradeLeft : null,
                   onTapItem: c.openDetail,
                   onDragStart: (k, p) => c.panelDragStart(k, _toWorld(p)),
                   onDragUpdate: (k, p) => c.panelDragUpdate(_toWorld(p)),
@@ -247,6 +277,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                     perMinute: _game.catPerMinute(statCat),
                     bonusPercent: c.bonusPercent,
                     onClose: c.closeStats,
+                    onAdopt: () => c.askAdopt(statCat.id),
                   ),
                 ),
               ),
@@ -259,6 +290,45 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                   onClose: c.closeDetail,
                   onPlace: c.placeFromDetail,
                   onUpgrade: c.upgradeFromDetail,
+                  onSpeedUp: c.speedUpFromDetail,
+                ),
+              ),
+            ],
+            if (c.shopOpen) ...[
+              Positioned.fill(child: Scrim(onTap: c.closeShop)),
+              Center(
+                child: ShopCard(
+                  diamonds: _game.diamonds,
+                  onClose: c.closeShop,
+                  onBuyDiamonds: c.buyDiamonds,
+                  onBuyGold: c.buyGold,
+                ),
+              ),
+            ],
+            if (c.callAsk && _game.callCost != null) ...[
+              Positioned.fill(child: Scrim(onTap: c.cancelCall)),
+              Center(
+                child: CallNowCard(
+                  cost: _game.callCost!,
+                  callsLeft: _game.callsLeft,
+                  onYes: c.confirmCall,
+                  onNo: c.cancelCall,
+                ),
+              ),
+            ],
+            if (adoptCat != null) ...[
+              Positioned.fill(child: Scrim(onTap: c.cancelAdopt)),
+              Center(
+                child: AdoptCard(cat: adoptCat, onYes: c.confirmAdopt, onNo: c.cancelAdopt),
+              ),
+            ],
+            if (attendance != null) ...[
+              const Positioned.fill(child: Scrim()),
+              Center(
+                child: AttendanceCard(
+                  day: attendance.day,
+                  diamonds: attendance.diamonds,
+                  onOk: _game.attendanceShown,
                 ),
               ),
             ],
@@ -368,12 +438,14 @@ class _CatStatCard extends StatelessWidget {
     required this.perMinute,
     required this.bonusPercent,
     required this.onClose,
+    required this.onAdopt,
   });
 
   final OwnedCat cat;
   final double perMinute;
   final int bonusPercent;
   final VoidCallback onClose;
+  final VoidCallback onAdopt;
 
   @override
   Widget build(BuildContext context) {
@@ -414,6 +486,17 @@ class _CatStatCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text('기본 ${cat.goldGain}/분 · 가구 보너스 +$bonusPercent%',
                     style: gameText(11.5, color: Palette.textSoft)),
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: GestureDetector(
+                    key: const ValueKey('cat-stats-adopt'),
+                    onTap: onAdopt,
+                    child: Text('입양 보내기',
+                        style: gameText(12, color: Palette.pinkShadow, weight: FontWeight.w900)
+                            .copyWith(decoration: TextDecoration.underline)),
+                  ),
+                ),
               ],
             ),
           ),
@@ -431,6 +514,7 @@ class _FurnitureDetailCard extends StatelessWidget {
     required this.onClose,
     required this.onPlace,
     required this.onUpgrade,
+    required this.onSpeedUp,
   });
 
   final FurnitureDetail detail;
@@ -438,6 +522,7 @@ class _FurnitureDetailCard extends StatelessWidget {
   final VoidCallback onClose;
   final VoidCallback onPlace;
   final VoidCallback onUpgrade;
+  final VoidCallback onSpeedUp;
 
   @override
   Widget build(BuildContext context) {
@@ -460,8 +545,14 @@ class _FurnitureDetailCard extends StatelessWidget {
                   children: [
                     Text(info.name, style: gameText(19, weight: FontWeight.w900)),
                     const SizedBox(height: 2),
-                    Text('Lv.${detail.level} · 크기 ${info.sizeLabel}',
-                        style: gameText(13, color: Palette.mintShadow, weight: FontWeight.w900)),
+                    Row(
+                      children: [
+                        FurnitureStars(key: const ValueKey('detail-stars'), stars: detail.level, size: 16),
+                        const SizedBox(width: 6),
+                        Text('크기 ${info.sizeLabel}',
+                            style: gameText(12.5, color: Palette.mintShadow, weight: FontWeight.w900)),
+                      ],
+                    ),
                     const SizedBox(height: 2),
                     Text('가지고 있는 수 ${detail.owned}개 · 집에 ${detail.placed}개',
                         style: gameText(12, color: Palette.textSoft)),
@@ -478,14 +569,20 @@ class _FurnitureDetailCard extends StatelessWidget {
               icon: Icons.auto_awesome_rounded,
               text: '높은 등급 고양이가 올 확률 조금 더 (+${detail.luck})'),
           const SizedBox(height: 10),
-          if (next != null) ...[
-            Text('Lv.$next 강화에 필요한 같은 가구', style: gameText(13, weight: FontWeight.w900)),
+          if (detail.upgrading) ...[
+            _UpgradeTimer(left: detail.upgradeLeft!, target: detail.level + 1),
+          ] else if (next != null) ...[
+            Text('$next성 강화에 필요한 같은 가구', style: gameText(13, weight: FontWeight.w900)),
             const SizedBox(height: 5),
             _CopiesGauge(have: detail.owned, need: detail.copiesNeeded),
             const SizedBox(height: 3),
-            Text('강화해도 가구는 없어지지 않아요', style: gameText(11, color: Palette.textSoft)),
+            Text(
+                detail.busyWith != null
+                    ? '${FurnitureInfo.of(detail.busyWith!).name} 강화가 끝나면 강화할 수 있어요'
+                    : '강화에 ${formatLeft(detail.upgradeTime)} 걸려요 · 가구는 없어지지 않아요',
+                style: gameText(11, color: detail.busyWith != null ? Palette.pinkShadow : Palette.textSoft)),
           ] else
-            Text('최고 레벨이에요!', style: gameText(14, weight: FontWeight.w900)),
+            Text('최고 별이에요!', style: gameText(14, weight: FontWeight.w900)),
           const SizedBox(height: 12),
           Row(
             children: [
@@ -501,14 +598,23 @@ class _FurnitureDetailCard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: PillButton(
-                  key: const ValueKey('detail-upgrade'),
-                  label: next == null ? '최고 레벨' : '강화 ${detail.goldNeeded}',
-                  icon: Icons.upgrade_rounded,
-                  leading: next == null ? null : const CoinIcon(size: 18),
-                  enabled: detail.canUpgrade,
-                  onTap: onUpgrade,
-                ),
+                child: detail.upgrading
+                    ? PillButton(
+                        key: const ValueKey('detail-speedup'),
+                        label: detail.speedUpCost == 0 ? '무료 완성' : '바로 완성 ${detail.speedUpCost}',
+                        icon: Icons.bolt_rounded,
+                        leading: detail.speedUpCost == 0 ? null : const DiamondIcon(size: 18),
+                        color: detail.speedUpCost == 0 ? Palette.mint : Palette.gem,
+                        onTap: onSpeedUp,
+                      )
+                    : PillButton(
+                        key: const ValueKey('detail-upgrade'),
+                        label: next == null ? '최고 별' : '강화 ${detail.goldNeeded}',
+                        icon: Icons.upgrade_rounded,
+                        leading: next == null ? null : const CoinIcon(size: 18),
+                        enabled: detail.canUpgrade,
+                        onTap: onUpgrade,
+                      ),
               ),
             ],
           ),
@@ -516,6 +622,36 @@ class _FurnitureDetailCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text('이사 일을 하면 얻을 수 있어요', style: gameText(12, color: Palette.textSoft)),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// An upgrade in progress: the stars it is going to and the time left.
+class _UpgradeTimer extends StatelessWidget {
+  const _UpgradeTimer({required this.left, required this.target});
+  final Duration left;
+  final int target;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const ValueKey('detail-upgrading'),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFE3F7EF),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Palette.mintShadow, width: 2),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.hourglass_bottom_rounded, size: 18, color: Palette.mintShadow),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text('$target성으로 강화 중 · ${formatLeft(left)} 남았어요',
+                style: gameText(13, weight: FontWeight.w900)),
+          ),
         ],
       ),
     );

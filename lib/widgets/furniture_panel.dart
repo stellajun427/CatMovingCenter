@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/palette.dart';
+import '../core/korean.dart';
 import '../game/furniture.dart';
 import '../game/room.dart';
 import 'game_ui.dart';
@@ -15,6 +16,7 @@ class FurniturePanel extends StatelessWidget {
     super.key,
     required this.room,
     required this.levelOf,
+    this.upgradeLeftOf,
     required this.onTapItem,
     required this.onDragStart,
     required this.onDragUpdate,
@@ -28,6 +30,9 @@ class FurniturePanel extends StatelessWidget {
 
   final Room room;
   final int Function(FurnitureKind kind) levelOf;
+
+  /// Time left on this furniture's upgrade, or null when it isn't upgrading.
+  final Duration? Function(FurnitureKind kind)? upgradeLeftOf;
   final void Function(FurnitureKind kind) onTapItem;
   final KindDrag onDragStart;
   final KindDrag onDragUpdate;
@@ -84,6 +89,7 @@ class FurniturePanel extends StatelessWidget {
                         available: room.available(kind),
                         owned: room.owned(kind),
                         level: levelOf(kind),
+                        upgradeLeft: upgradeLeftOf?.call(kind),
                         onTap: () => onTapItem(kind),
                         onDragStart: (p) => onDragStart(kind, p),
                         onDragUpdate: (p) => onDragUpdate(kind, p),
@@ -106,6 +112,7 @@ class _FurnitureCard extends StatelessWidget {
     required this.available,
     required this.owned,
     required this.level,
+    this.upgradeLeft,
     required this.onTap,
     required this.onDragStart,
     required this.onDragUpdate,
@@ -116,6 +123,7 @@ class _FurnitureCard extends StatelessWidget {
   final int available;
   final int owned;
   final int level;
+  final Duration? upgradeLeft;
   final VoidCallback onTap;
   final ValueChanged<Offset> onDragStart;
   final ValueChanged<Offset> onDragUpdate;
@@ -149,6 +157,8 @@ class _FurnitureCard extends StatelessWidget {
                 child: Column(
                   children: [
                     Expanded(child: FurnitureThumb(kind: kind)),
+                    FurnitureStars(
+                        key: ValueKey('card-stars-${kind.name}'), stars: level, size: 9.5),
                     Text(
                       info.name,
                       maxLines: 1,
@@ -159,13 +169,28 @@ class _FurnitureCard extends StatelessWidget {
                   ],
                 ),
               ),
-              Positioned(
-                left: 3,
-                top: 3,
-                child: Text('Lv.$level',
-                    style: const TextStyle(
-                        color: Palette.mintShadow, fontSize: 10, fontWeight: FontWeight.w900)),
-              ),
+              if (upgradeLeft != null)
+                Positioned(
+                  left: 3,
+                  top: 3,
+                  child: Container(
+                    key: ValueKey('card-upgrading-${kind.name}'),
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: Palette.mint,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.hourglass_bottom_rounded, size: 10, color: Palette.text),
+                        Text(formatLeft(upgradeLeft!),
+                            style: const TextStyle(
+                                color: Palette.text, fontSize: 9.5, fontWeight: FontWeight.w900)),
+                      ],
+                    ),
+                  ),
+                ),
               Positioned(
                 right: 3,
                 top: 3,

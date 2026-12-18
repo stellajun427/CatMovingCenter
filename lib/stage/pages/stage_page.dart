@@ -54,14 +54,41 @@ class _StagePageState extends State<StagePage> {
                     children: [
                       PageTopBar(
                         title: '이사 의뢰',
-                        trailing: GoldPill(gold: game.gold),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            GoldPill(gold: game.gold),
+                            const SizedBox(width: 6),
+                            DiamondPill(diamonds: game.diamonds),
+                          ],
+                        ),
                         onBack: () => AppNav.back(context),
                       ),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                        child: Text(
-                          '제한 시간 안에 가구 3개를 바닥까지 내려 주세요',
-                          style: gameText(13, color: Palette.textSoft),
+                        child: Column(
+                          children: [
+                            Text(
+                              '제한 시간 안에 가구 3개를 바닥까지 내려 주세요',
+                              style: gameText(13, color: Palette.textSoft),
+                            ),
+                            const SizedBox(height: 4),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text('가구 별 합계 ', style: gameText(13, weight: FontWeight.w900)),
+                                const Icon(Icons.star_rounded, size: 17, color: Palette.mintShadow),
+                                Text(' ${c.starSum}',
+                                    key: const ValueKey('star-sum'),
+                                    style: gameText(14, weight: FontWeight.w900)),
+                                Text('  · 별이 모이면 다음 의뢰가 열려요',
+                                    style: gameText(11.5, color: Palette.textSoft)),
+                              ],
+                            ),
+                            ),
+                          ],
                         ),
                       ),
                       Expanded(
@@ -81,6 +108,9 @@ class _StagePageState extends State<StagePage> {
                               offerFirst: c.offer(s).furniture.first,
                               unlocked: c.isUnlocked(s),
                               cleared: c.isCleared(s),
+                              missingStars: c.missingStars(s),
+                              starsNeeded: c.starsNeeded(s),
+                              previousCleared: c.previousCleared(s),
                               onTap: () => c.select(s),
                             );
                           },
@@ -123,6 +153,9 @@ class _StageCard extends StatelessWidget {
     required this.offerFirst,
     required this.unlocked,
     required this.cleared,
+    required this.missingStars,
+    required this.starsNeeded,
+    required this.previousCleared,
     required this.onTap,
   });
 
@@ -130,6 +163,9 @@ class _StageCard extends StatelessWidget {
   final FurnitureKind offerFirst;
   final bool unlocked;
   final bool cleared;
+  final int missingStars;
+  final int starsNeeded;
+  final bool previousCleared;
   final VoidCallback onTap;
 
   @override
@@ -171,15 +207,34 @@ class _StageCard extends StatelessWidget {
                       child: Icon(Icons.lock_rounded, size: 32, color: Palette.textSoft),
                     ),
             ),
-            Text(
-              unlocked ? stage.title : '잠김',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: gameText(12, weight: FontWeight.w900),
-            ),
-            Text(
-              unlocked ? '${stage.seconds}초' : '${stage.number - 1}단계 완료 필요',
-              style: gameText(10.5, color: Palette.textSoft),
+            if (unlocked || missingStars == 0)
+              Text(
+                unlocked ? stage.title : '잠김',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: gameText(12, weight: FontWeight.w900),
+              )
+            else
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  key: ValueKey('stage-missing-${stage.number}'),
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.star_rounded, size: 14, color: Palette.mintShadow),
+                    Text('$missingStars개 모자라요',
+                        style: gameText(11.5, color: Palette.mintShadow, weight: FontWeight.w900)),
+                  ],
+                ),
+              ),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                unlocked
+                    ? '${stage.seconds}초'
+                    : (previousCleared ? '가구 별 $starsNeeded개 필요' : '${stage.number - 1}단계 완료 필요'),
+                style: gameText(10.5, color: Palette.textSoft),
+              ),
             ),
           ],
         ),

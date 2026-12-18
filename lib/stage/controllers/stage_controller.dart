@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../core/controllers/game_controller.dart';
+import '../../core/models/economy.dart';
 import '../../core/models/stage_data.dart';
 
 /// The stage list: which jobs are open and which one is being looked at.
@@ -17,6 +18,12 @@ class StageController extends ChangeNotifier {
   bool isUnlocked(StageDef stage) => game.isUnlocked(stage);
   bool isCleared(StageDef stage) => stage.number <= game.clearedStage;
 
+  /// Furniture stars still missing before [stage] opens.
+  int missingStars(StageDef stage) =>
+      isCleared(stage) ? 0 : game.missingStars(stage);
+  int get starSum => game.starSum;
+  bool previousCleared(StageDef stage) => stage.number <= game.clearedStage + 1;
+
   /// Opens the job card. Locked jobs only say how to unlock them.
   bool select(StageDef stage) {
     if (!isUnlocked(stage)) return false;
@@ -32,6 +39,8 @@ class StageController extends ChangeNotifier {
     _note = null;
     notifyListeners();
   }
+
+  int starsNeeded(StageDef stage) => Economy.starsToUnlock(stage.number);
 
   /// [stage] with today's furniture list (it changes once a day).
   StageDef offer(StageDef stage) => game.offerFor(stage);

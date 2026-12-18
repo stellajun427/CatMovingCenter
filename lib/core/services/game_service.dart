@@ -6,7 +6,25 @@ import '../models/save_data.dart';
 import '../models/stage_data.dart';
 
 /// Why a furniture upgrade is or isn't possible right now.
-enum UpgradeBlock { none, maxLevel, needCopies, needGold }
+enum UpgradeBlock { none, maxLevel, busy, needCopies, needGold }
+
+/// What clearing a stage paid.
+class ClearReward {
+  const ClearReward(this.gold, this.diamonds);
+  final int gold;
+
+  /// Diamonds for a first clear, or 0.
+  final int diamonds;
+}
+
+/// An attendance reward that was just given.
+class Attendance {
+  const Attendance(this.day, this.diamonds);
+
+  /// Day of the 7-day cycle, 1..7.
+  final int day;
+  final int diamonds;
+}
 
 /// Game rules that change [SaveData]. Pure Dart: no Flutter here.
 class GameService {
@@ -73,9 +91,16 @@ class GameService {
 
   // ------------------------------------------------------------ furniture
 
+  /// Furniture stars: the star level of every kind you own, each kind
+  /// counted once.
+  int starSum(SaveData s) => FurnitureKind.values
+      .where((k) => s.counts[k]! > 0)
+      .fold(0, (sum, k) => sum + s.levels[k]!);
+
   UpgradeBlock upgradeBlock(SaveData s, FurnitureKind kind) {
     final level = s.levels[kind]!;
     if (level >= Economy.maxFurnitureLevel) return UpgradeBlock.maxLevel;
+    if (s.upgradeKind != null) return UpgradeBlock.busy;
     if (s.counts[kind]! < Economy.copiesForLevel(level + 1)) {
       return UpgradeBlock.needCopies;
     }
@@ -85,12 +110,50 @@ class GameService {
     return UpgradeBlock.none;
   }
 
-  bool upgrade(SaveData s, FurnitureKind kind) {
+  /// Pays the gold and starts the timed upgrade. The new star comes when
+  /// the time is up ([finishUpgrade]).
+  bool startUpgrade(SaveData s, FurnitureKind kind, int nowMillis) {
     if (upgradeBlock(s, kind) != UpgradeBlock.none) return false;
     final next = s.levels[kind]! + 1;
     s.gold -= Economy.upgradeCost(kind, next);
-    s.levels[kind] = next;
+    s.upgradeKind = kind;
+    s.upgradeDoneMillis =
+        nowMillis + Economy.upgradeTime(kind, next).inMilliseconds;
     return true;
+  }
+
+  /// Time left on the running upgrade, or null when none is running.
+  Duration? upgradeLeft(SaveData s, int nowMillis) {
+    if (s.upgradeKind == null) return null;
+    final ms = s.upgradeDoneMillis - nowMillis;
+    return Duration(milliseconds: ms < 0 ? 0 : ms);
+  }
+
+  /// Finishes the running upgrade if its time is up. Returns the kind that
+  /// got a new star.
+  FurnitureKind? finishUpgrade(SaveData s, int nowMillis) {
+    final kind = s.upgradeKind;
+    if (kind == null || nowMillis < s.upgradeDoneMillis) return null;
+    s.levels[kind] =
+        (s.levels[kind]! + 1).clamp(1, Economy.maxFurnitureLevel);
+    s.upgradeKind = null;
+    s.upgradeDoneMillis = 0;
+    return kind;
+  }
+
+  int? speedUpCost(SaveData s, int nowMillis) {
+    final left = upgradeLeft(s, nowMillis);
+    return left == null ? null : Economy.speedUpCost(left);
+  }
+
+  /// Finishes the running upgrade now, paying diamonds when 10 minutes or
+  /// more are left. Returns the kind, or null if it couldn't.
+  FurnitureKind? speedUp(SaveData s, int nowMillis) {
+    final cost = speedUpCost(s, nowMillis);
+    if (cost == null || s.diamonds < cost) return null;
+    s.diamonds -= cost;
+    s.upgradeDoneMillis = nowMillis;
+    return finishUpgrade(s, nowMillis);
   }
 
   int? nextHouseCost(SaveData s) => s.houseLevel >= Economy.maxHouseLevel
@@ -166,10 +229,97 @@ class GameService {
     return true;
   }
 
+  /// Calls the next cat right now, for diamonds. Doesn't change the daily
+  /// visit, so the midnight cat still comes.
+  int? callCost(SaveData s, String today) {
+    final used = s.callDay == today ? s.callsToday : 0;
+    return used >= Economy.callCosts.length ? null : Economy.callCosts[used];
+  }
+
+  int callsLeft(SaveData s, String today) =>
+      Economy.callCosts.length - (s.callDay == today ? s.callsToday : 0);
+
+  OwnedCat? callNow(SaveData s, DateTime now) {
+    final today = dayKey(now);
+    final cost = callCost(s, today);
+    if (cost == null || s.diamonds < cost) return null;
+    s.diamonds -= cost;
+    if (s.callDay != today) {
+      s.callDay = today;
+      s.callsToday = 0;
+    }
+    s.callsToday++;
+    final cat = makeVisitor(s, today);
+    s.cats.add(cat);
+    return cat;
+  }
+
+  /// Sends a cat to a new family for gold. The last cat can't go.
+  /// Returns the gold, or null.
+  int? adopt(SaveData s, int catId) {
+    if (s.cats.length <= 1) return null;
+    final cat = s.cats.where((c) => c.id == catId).firstOrNull;
+    if (cat == null) return null;
+    s.cats.remove(cat);
+    final gold = Economy.adoptGold(cat.stars);
+    s.gold += gold;
+    return gold;
+  }
+
+  // ------------------------------------------------------------ diamonds
+
+  /// Gives today's attendance diamonds, once a day.
+  Attendance? attend(SaveData s, String today) {
+    if (s.lastAttendanceDay == today) return null;
+    s.lastAttendanceDay = today;
+    final i = s.attendanceDays % Economy.attendanceRewards.length;
+    s.attendanceDays++;
+    final d = Economy.attendanceRewards[i];
+    s.diamonds += d;
+    return Attendance(i + 1, d);
+  }
+
+  bool buyGold(SaveData s, int pack) {
+    final (cost, gold) = Economy.goldPacks[pack];
+    if (s.diamonds < cost) return false;
+    s.diamonds -= cost;
+    s.gold += gold;
+    return true;
+  }
+
+  /// For now a diamond pack is given with no payment.
+  void buyDiamonds(SaveData s, int pack) {
+    s.diamonds += Economy.diamondPacks[pack].$1;
+  }
+
+  bool buyPunches(SaveData s, {bool bundle = false}) {
+    final (n, cost) =
+        bundle ? Economy.punchBundle : (1, Economy.punchPrice);
+    if (s.diamonds < cost) return false;
+    s.diamonds -= cost;
+    s.punches += n;
+    return true;
+  }
+
+  bool usePunch(SaveData s) {
+    if (s.punches <= 0) return false;
+    s.punches--;
+    return true;
+  }
+
   // ------------------------------------------------------------ stages
 
+  /// Stars still missing before [stage] opens (0 when enough).
+  int missingStars(SaveData s, StageDef stage) {
+    final need = Economy.starsToUnlock(stage.number) - starSum(s);
+    return need > 0 ? need : 0;
+  }
+
+  /// A stage opens once the one before it is cleared and you have enough
+  /// furniture stars. A stage you've cleared stays open.
   bool isUnlocked(SaveData s, StageDef stage) =>
-      stage.number <= s.clearedStage + 1;
+      stage.number <= s.clearedStage ||
+      (stage.number == s.clearedStage + 1 && missingStars(s, stage) == 0);
 
   // ------------------------------------------------------- stage offers
 
@@ -226,15 +376,25 @@ class GameService {
       [for (var i = 0; i < a.length; i++) a[i] == b[i]].every((x) => x);
 
   /// A cleared stage: the collected furniture goes into the inventory and
-  /// some gold is paid. Returns the gold reward.
-  int stageCleared(SaveData s, StageDef stage, List<FurnitureKind> collected,
-      int secondsLeft) {
-    for (final k in collected) {
+  /// gold is paid, plus diamonds the first time.
+  ClearReward stageCleared(SaveData s, StageDef stage,
+      List<FurnitureKind> collected, int secondsLeft) {
+    addFurniture(s, collected);
+    var diamonds = 0;
+    if (stage.number > s.clearedStage) {
+      s.clearedStage = stage.number;
+      diamonds = Economy.firstClearDiamonds(stage.number);
+      s.diamonds += diamonds;
+    }
+    final gold = Economy.clearReward(stage.number, secondsLeft);
+    s.gold += gold;
+    return ClearReward(gold, diamonds);
+  }
+
+  /// Extra furniture moved after the stage was already cleared.
+  void addFurniture(SaveData s, Iterable<FurnitureKind> kinds) {
+    for (final k in kinds) {
       s.counts[k] = s.counts[k]! + 1;
     }
-    if (stage.number > s.clearedStage) s.clearedStage = stage.number;
-    final reward = Economy.clearReward(stage.number, secondsLeft);
-    s.gold += reward;
-    return reward;
   }
 }

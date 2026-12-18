@@ -86,4 +86,71 @@ class Economy {
   /// Gold reward for clearing a stage with [secondsLeft] on the clock.
   static int clearReward(int stageNumber, int secondsLeft) =>
       30 + stageNumber * 10 + secondsLeft;
+
+  /// Furniture stars needed to open each stage (index = stage number).
+  /// A stage also needs the one before it cleared.
+  static const unlockStars = <int>[0, 0, 3, 4, 5, 7, 8, 10, 12, 14, 16, 19, 22];
+
+  static int starsToUnlock(int stageNumber) =>
+      stageNumber < unlockStars.length ? unlockStars[stageNumber] : unlockStars.last;
+
+  // ------------------------------------------------------------- diamonds
+
+  /// Diamonds for each day of the 7-day attendance cycle.
+  static const attendanceRewards = <int>[10, 10, 15, 15, 20, 20, 50];
+
+  /// Diamonds for clearing a stage for the first time.
+  static int firstClearDiamonds(int stageNumber) => stageNumber * 10;
+
+  /// Gold you can buy with diamonds: (diamonds, gold).
+  static const goldPacks = <(int, int)>[(10, 500), (50, 3000), (100, 7000)];
+
+  /// Diamond packs in the shop: (diamonds, price label). For now buying a
+  /// pack simply adds the diamonds; there is no real payment yet.
+  static const diamondPacks = <(int, String)>[
+    (60, '₩1,200'),
+    (330, '₩5,900'),
+    (700, '₩12,000'),
+    (1800, '₩29,000'),
+  ];
+
+  /// Diamond cost of calling the next cat now, for the 1st, 2nd and 3rd
+  /// call of the day.
+  static const callCosts = <int>[30, 60, 100];
+
+  // ------------------------------------------------------------- items
+
+  static const punchPrice = 10;
+  static const punchBundle = (5, 45);
+  static const punchesPerStage = 3;
+  static const startPunches = 3;
+
+  // ------------------------------------------------------------- upgrade time
+
+  static const _upgradeMinutes = [0, 0, 5, 30, 120, 360];
+
+  /// How long an upgrade of [kind] to [level] takes. Bigger furniture
+  /// takes longer.
+  static Duration upgradeTime(FurnitureKind kind, int level) {
+    final area = FurnitureInfo.of(kind).area;
+    final mult = area <= 2 ? 1.0 : (area <= 4 ? 1.5 : 2.0);
+    return Duration(minutes: (_upgradeMinutes[level] * mult).round());
+  }
+
+  /// Under this much time left, speeding up is free.
+  static const freeSpeedUp = Duration(minutes: 10);
+
+  /// Diamonds to finish an upgrade now: free under 10 minutes, then
+  /// 1 diamond per 10 minutes left, rounded up.
+  static int speedUpCost(Duration left) {
+    if (left < freeSpeedUp) return 0;
+    return (left.inSeconds / 600).ceil();
+  }
+
+  // ------------------------------------------------------------- adoption
+
+  static const _adoptGold = [0, 50, 150, 400, 1000, 2500];
+
+  /// Gold for sending a cat with [stars] to a new family.
+  static int adoptGold(int stars) => _adoptGold[stars.clamp(1, maxStars)];
 }
