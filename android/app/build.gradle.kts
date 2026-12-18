@@ -29,11 +29,24 @@ android {
         versionName = flutter.versionName
     }
 
+    // One fixed key for test builds, so every new APK installs over the old
+    // app and the save on the phone stays. This is NOT a key for the Play
+    // Store: a release for the store needs its own key, kept out of the repo.
+    signingConfigs {
+        create("test") {
+            storeFile = file("test-signing.jks")
+            storePassword = "catmoving"
+            keyAlias = "test"
+            keyPassword = "catmoving"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("test")
+        }
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("test")
         }
     }
 }

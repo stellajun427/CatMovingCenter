@@ -27,6 +27,8 @@ jobs:
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
       - run: flutter build apk --release
+      # The game also runs in Chrome; make sure the web build still compiles.
+      - run: flutter build web
 
       - uses: actions/upload-artifact@v4
         with:
