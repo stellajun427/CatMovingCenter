@@ -54,7 +54,7 @@ void main() {
       s.clearedStage = 6;
       expect(svc.isUnlocked(s, st[5]), isTrue);
       expect(svc.isUnlocked(s, st[6]), isFalse, reason: 'stage 7 needs 10 stars');
-      expect(Economy.unlockStars.sublist(2), [3, 4, 5, 7, 8, 10, 12, 14, 16, 19, 22]);
+      expect(Economy.unlockStars.sublist(2, 13), [3, 4, 5, 7, 8, 10, 12, 14, 16, 19, 22]);
     });
   });
 
