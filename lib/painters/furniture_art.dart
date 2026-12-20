@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../app/palette.dart';
-import '../core/models/catalog.dart';
 import '../game/furniture.dart';
 
 /// Draws the sample furniture with chunky rounded vector shapes.

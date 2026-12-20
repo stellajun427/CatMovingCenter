@@ -29,8 +29,8 @@ void main() {
           final k = base.withRarity(r);
           expect(k.base, base);
           expect(k.rarity, r);
-          expect(FurnitureInfo.of(k).w, FurnitureInfo.of(base).w);
-          expect(FurnitureInfo.of(k).h, FurnitureInfo.of(base).h);
+          expect(FurnitureInfo.of(k).pw, FurnitureInfo.of(base).pw);
+          expect(FurnitureInfo.of(k).ph, FurnitureInfo.of(base).ph);
         }
       }
       expect(FurnitureKind.sofa.withRarity(Rarity.legend), FurnitureKind.sofaLegend);

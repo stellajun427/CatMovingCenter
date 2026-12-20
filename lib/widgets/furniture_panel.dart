@@ -100,16 +100,16 @@ class _FurniturePanelState extends State<FurniturePanel> {
           Expanded(
             child: LayoutBuilder(builder: (context, c) {
               const gap = 6.0;
-              final w = (c.maxWidth - gap * 3) / 4;
-              final h = (c.maxHeight - gap) / 2;
+              final cw = (c.maxWidth - gap * 3) / 4;
+              final ch = (c.maxHeight - gap) / 2;
               return Wrap(
                 spacing: gap,
                 runSpacing: gap,
                 children: [
                   for (final kind in FurnitureKindRarity.commons.map((k) => k.withRarity(_tab)))
                     SizedBox(
-                      width: w,
-                      height: h,
+                      width: cw,
+                      height: ch,
                       child: _FurnitureCard(
                         kind: kind,
                         available: room.available(kind),

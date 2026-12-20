@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/palette.dart';
-import '../../core/models/catalog.dart';
 import '../../game/furniture.dart';
 import '../../painters/furniture_art.dart';
 import '../controllers/puzzle_controller.dart';
