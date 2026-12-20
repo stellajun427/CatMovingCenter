@@ -17,19 +17,41 @@ class Economy {
   /// Gold to upgrade [kind] to [level]. Bigger furniture costs more.
   static int upgradeCost(FurnitureKind kind, int level) {
     const step = [0, 0, 1, 3, 8, 20];
-    return 60 * FurnitureInfo.of(kind).area * step[level];
+    return (60 * FurnitureInfo.of(kind).area * step[level] * rarityPower(kind.rarity))
+        .round();
   }
+
+  // ------------------------------------------------------------- rarity
+
+  /// Chance of each rarity when a piece is drawn: 일반 70%, 고급 20%,
+  /// 희귀 8%, 전설 2%.
+  static const rarityOdds = <double>[0.70, 0.20, 0.08, 0.02];
+
+  static Rarity rollRarity(math.Random rng) {
+    var r = rng.nextDouble();
+    for (final rarity in Rarity.values) {
+      r -= rarityOdds[rarity.index];
+      if (r < 0) return rarity;
+    }
+    return Rarity.common;
+  }
+
+  static const _rarityPower = <double>[1.0, 1.5, 2.0, 3.0];
+
+  /// How much more a rarer piece gives per star (comfort and luck), and
+  /// how much more its upgrades cost in gold.
+  static double rarityPower(Rarity r) => _rarityPower[r.index];
 
   static const _levelMult = [0.0, 1.0, 1.6, 2.4, 3.5, 5.0];
 
   /// Comfort one placed piece of furniture adds to the house. Each comfort
   /// point makes every cat earn 5% more gold.
   static double comfort(FurnitureKind kind, int level) =>
-      FurnitureInfo.of(kind).area * _levelMult[level];
+      FurnitureInfo.of(kind).area * _levelMult[level] * rarityPower(kind.rarity);
 
   /// Luck one placed piece adds. Luck makes higher-star cats visit more often.
   static int luck(FurnitureKind kind, int level) =>
-      FurnitureInfo.of(kind).area * level;
+      (FurnitureInfo.of(kind).area * level * rarityPower(kind.rarity)).round();
 
   /// Gold per minute for a cat with [goldGain], given the house [comfort].
   static double catGoldPerMinute(int goldGain, double comfort) =>
@@ -89,7 +111,10 @@ class Economy {
 
   /// Furniture stars needed to open each stage (index = stage number).
   /// A stage also needs the one before it cleared.
-  static const unlockStars = <int>[0, 0, 3, 4, 5, 7, 8, 10, 12, 14, 16, 19, 22];
+  static const unlockStars = <int>[
+    0, 0, 3, 4, 5, 7, 8, 10, 12, 14, 16, 19, 22, // stages 1-12
+    25, 28, 31, 35, 39, 43, 47, 52, 57, 62, 68, 74, // stages 13-24
+  ];
 
   static int starsToUnlock(int stageNumber) =>
       stageNumber < unlockStars.length ? unlockStars[stageNumber] : unlockStars.last;

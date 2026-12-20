@@ -2,7 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/models/catalog.dart';
 
-export '../core/models/catalog.dart' show FurnitureKind, FurnitureInfo;
+export '../core/models/catalog.dart'
+    show FurnitureKind, FurnitureInfo, Rarity, RarityInfo, FurnitureKindRarity, furnitureShapes;
 
 /// Static description of a furniture kind.
 class FurnitureSpec {
@@ -98,8 +99,24 @@ class FurnitureSpec {
     ),
   ];
 
+  /// The spec for [kind]: the shape of its 일반 kind, with [kind] kept so
+  /// the art can show its rarity.
   static FurnitureSpec of(FurnitureKind kind) =>
-      all.firstWhere((s) => s.kind == kind);
+      _byKind[kind] ??= all.firstWhere((s) => s.kind == kind.base)._as(kind);
+
+  static final _byKind = <FurnitureKind, FurnitureSpec>{};
+
+  FurnitureSpec _as(FurnitureKind k) => k == kind
+      ? this
+      : FurnitureSpec(
+          kind: k,
+          cols: cols,
+          rows: rows,
+          height: height,
+          flat: flat,
+          catSpotHeight: catSpotHeight,
+          catSpotSleeps: catSpotSleeps,
+        );
 
   /// The specs in the same order as the furniture catalog (small to big).
   static List<FurnitureSpec> get catalogOrder =>

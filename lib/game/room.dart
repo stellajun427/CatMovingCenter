@@ -5,7 +5,7 @@ class Room {
   /// A room of [cols] x [rows] floor cells. [owned] is the player's
   /// furniture count (shared with the save data, so it stays in sync).
   Room({this.cols = 8, this.rows = 5, Map<FurnitureKind, int>? owned})
-      : _owned = owned ?? {for (final k in FurnitureKind.values) k: 1};
+      : _owned = owned ?? {for (final k in FurnitureKindRarity.commons) k: 1};
 
   /// A cosy starting room: a rug and a cushion are already set out.
   factory Room.sample() {

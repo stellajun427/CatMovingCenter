@@ -543,7 +543,14 @@ class _FurnitureDetailCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(info.name, style: gameText(19, weight: FontWeight.w900)),
+                    RarityTag(
+                        key: const ValueKey('detail-rarity'), rarity: detail.kind.rarity, size: 11),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(info.name, style: gameText(19, weight: FontWeight.w900)),
+                    ),
                     const SizedBox(height: 2),
                     Row(
                       children: [

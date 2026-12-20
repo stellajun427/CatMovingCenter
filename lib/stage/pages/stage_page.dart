@@ -326,7 +326,8 @@ class _StageDetail extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             '가구는 블럭 사이로 떨어져요. 빨간 점선까지 내려오면 밑에 깔린 블럭과 함께 획득!\n'
-            '시간 안에 3개를 못 모으면 실패하고 모은 가구도 사라져요.',
+            '시간 안에 3개를 못 모으면 실패하고 모은 가구도 사라져요.'
+            '${stage.hasObstacles ? '\n회색 상자는 장애물이에요. 내려보내도 아무것도 얻지 못해요.' : ''}',
             textAlign: TextAlign.center,
             style: gameText(12, color: Palette.textSoft),
           ),
@@ -374,7 +375,11 @@ class _FurnitureSlot extends StatelessWidget {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Palette.panelBorder, width: 2),
+          border: Border.all(
+              color: kind.rarity == Rarity.common
+                  ? Palette.panelBorder
+                  : RarityColors.of(kind.rarity),
+              width: kind.rarity == Rarity.common ? 2 : 3),
         ),
         child: Column(
           children: [
@@ -384,7 +389,14 @@ class _FurnitureSlot extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: gameText(11.5, weight: FontWeight.w900)),
-            Text(info.sizeLabel, style: gameText(10.5, color: Palette.textSoft)),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                RarityTag(rarity: kind.rarity, size: 9.5),
+                const SizedBox(width: 3),
+                Text(info.sizeLabel, style: gameText(10.5, color: Palette.textSoft)),
+              ],
+            ),
           ],
         ),
       ),

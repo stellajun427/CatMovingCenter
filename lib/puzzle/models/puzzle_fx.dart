@@ -48,8 +48,9 @@ class BlastFx {
 
 /// Furniture lifted off the board at the guide line.
 class CollectFx {
-  CollectFx(this.kind, this.row, this.col, this.w, this.h);
+  CollectFx(this.kind, this.row, this.col, this.w, this.h, {this.junk});
   final FurnitureKind kind;
+  final Junk? junk;
   final int row;
   final int col;
   final int w;

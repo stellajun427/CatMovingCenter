@@ -461,11 +461,13 @@ class PuzzleService {
   /// Drops a new piece of furniture in at the top, pushing out the blocks
   /// that were there. It never lands in a column another piece is using.
   /// Returns null if there is no room right now.
-  (Piece, List<Removed>)? spawnPiece(Board b, FurnitureKind kind) {
+  (Piece, List<Removed>)? spawnPiece(Board b, FurnitureKind kind, {Junk? junk}) {
     final info = FurnitureInfo.of(kind);
+    final pw = junk?.w ?? info.pw;
+    final ph = junk?.h ?? info.ph;
     bool clear(int c, int rows) {
       for (var r = 0; r < rows && r < b.rows; r++) {
-        for (var x = c; x < c + info.pw; x++) {
+        for (var x = c; x < c + pw; x++) {
           if (b.piece(r, x) != null) return false;
         }
       }
@@ -473,16 +475,16 @@ class PuzzleService {
     }
 
     bool freeColumns(int c) => b.pieces
-        .every((p) => c + info.pw <= p.col || c >= p.col + p.w);
+        .every((p) => c + pw <= p.col || c >= p.col + p.w);
     var options = [
-      for (var c = 0; c <= b.cols - info.pw; c++)
-        if (clear(c, info.ph + 1) && freeColumns(c)) c,
+      for (var c = 0; c <= b.cols - pw; c++)
+        if (clear(c, ph + 1) && freeColumns(c)) c,
     ];
     if (options.isEmpty) return null;
     final col = options[rng.nextInt(options.length)];
     final removed = <Removed>[];
-    for (var r = 0; r < info.ph; r++) {
-      for (var c = col; c < col + info.pw; c++) {
+    for (var r = 0; r < ph; r++) {
+      for (var c = col; c < col + pw; c++) {
         final t = b.tile(r, c);
         if (t != null) {
           removed.add(Removed(t, r, c));
@@ -490,7 +492,9 @@ class PuzzleService {
         }
       }
     }
-    final p = Piece(b.nextId++, kind, 0, col);
+    final p = junk == null
+        ? Piece(b.nextId++, kind, 0, col)
+        : Piece.obstacle(b.nextId++, junk, 0, col);
     b.addPiece(p);
     return (p, removed);
   }

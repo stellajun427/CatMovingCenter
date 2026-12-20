@@ -77,6 +77,19 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('nav-furniture')));
     await tester.pumpAndSettle();
     await shot(tester, '06_panel');
+    await tester.tap(find.byKey(const ValueKey('rarity-tab-legend')));
+    await tester.pumpAndSettle();
+    await shot(tester, '06b_panel_legend');
+    await tester.tap(find.byKey(const ValueKey('rarity-tab-rare')));
+    await tester.pumpAndSettle();
+    await shot(tester, '06c_panel_rare');
+    await tester.tap(find.byKey(const ValueKey('card-sofaRare')));
+    await tester.pumpAndSettle();
+    await shot(tester, '07b_detail_rare');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('rarity-tab-common')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('card-catHouse')));
     await tester.pumpAndSettle();
     await shot(tester, '07_detail');
@@ -135,5 +148,51 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('punch')));
     await tester.pump();
     await shot(tester, '15_punch_shop');
+  });
+
+  testWidgets('stage 13 with obstacles and rare pieces', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final game = GameController(runTimers: false, storage: StorageService.memory());
+    await tester.runAsync(game.initialize);
+    for (final k in FurnitureKind.values) {
+      game.save.counts[k] = (game.save.counts[k] ?? 0) + 1;
+    }
+    game.save.clearedStage = 12;
+    game.save.offers[13] = [FurnitureKind.lampLegend, FurnitureKind.cushionRare, FurnitureKind.plantFine];
+
+    await tester.pumpWidget(CatMovingApp(animate: false, game: game));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('title-tap')));
+    await tester.pumpAndSettle();
+    for (final key in ['attendance-ok', 'arrival-ok']) {
+      if (find.byKey(ValueKey(key)).evaluate().isNotEmpty) {
+        await tester.tap(find.byKey(ValueKey(key)));
+        await tester.pumpAndSettle();
+      }
+    }
+    await tester.tap(find.byKey(const ValueKey('nav-move')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('stage-24')), 200);
+    await tester.pumpAndSettle();
+    await shot(tester, '16_stages_24');
+    await tester.ensureVisible(find.byKey(const ValueKey('stage-13')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('stage-13')));
+    await tester.pumpAndSettle();
+    await shot(tester, '17_stage13_detail');
+    await tester.tap(find.byKey(const ValueKey('stage-start')));
+    await tester.pumpAndSettle();
+    final puzzle = tester.state(find.byType(PuzzlePage)) as dynamic;
+    for (var i = 0; i < 30 * 40; i++) {
+      puzzle.c.tick(1 / 30);
+      final Board b = puzzle.c.board as Board;
+      if (b.pieces.any((p) => p.isJunk) && b.pieces.any((p) => !p.isJunk) && i > 30 * 12) break;
+    }
+    for (var i = 0; i < 60; i++) {
+      puzzle.c.tick(1 / 30);
+    }
+    await shot(tester, '18_puzzle_obstacles');
   });
 }

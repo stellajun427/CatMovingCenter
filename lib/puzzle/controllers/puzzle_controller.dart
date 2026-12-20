@@ -84,6 +84,11 @@ class PuzzleController extends ChangeNotifier {
       : (_cleared ? _extraNext : null);
   double _spawnClock = 0;
 
+  /// Obstacles (from stage 13): seconds since the last one, and how many
+  /// have been cleared off the board.
+  double _junkClock = 0;
+  int junkCleared = 0;
+
   /// Drawing offsets in cells (where a block or piece is drawn, relative to
   /// its board cell), by tile or piece id. They slide back to zero.
   final Map<int, (double, double)> offsets = {};
@@ -137,6 +142,7 @@ class PuzzleController extends ChangeNotifier {
         if (readyLeft <= 0) {
           _phase = PuzzlePhase.idle;
           _spawnClock = stage.spawnEvery - 1.2; // first piece comes soon
+          _junkClock = stage.obstacleEvery - 7; // first obstacle a bit later
         }
       case PuzzlePhase.idle:
         _runClock(dt);
@@ -146,6 +152,7 @@ class PuzzleController extends ChangeNotifier {
           hint = _service.findMove(board);
         }
         _maybeSpawn(dt);
+        if (_phase == PuzzlePhase.idle) _maybeSpawnJunk();
       case PuzzlePhase.swap:
       case PuzzlePhase.swapBack:
         _runClock(dt);
@@ -168,6 +175,7 @@ class PuzzleController extends ChangeNotifier {
 
   void _runClock(double dt) {
     timeLeft -= dt;
+    _junkClock += dt;
     if (timeLeft <= 0) {
       timeLeft = 0;
       _finish(_cleared ? PuzzleResult.cleared : PuzzleResult.failed);
@@ -310,14 +318,18 @@ class PuzzleController extends ChangeNotifier {
     final ready = _service.collectable(board);
     if (ready.isNotEmpty) {
       for (final p in ready) {
-        lifts.add(CollectFx(p.kind, p.row, p.col, p.w, p.h));
-        floats.add(FloatText('${FurnitureInfo.of(p.kind).name} 획득!',
+        lifts.add(CollectFx(p.kind, p.row, p.col, p.w, p.h, junk: p.junk));
+        floats.add(FloatText(
+            p.isJunk ? '${p.junk!.label} 치움' : '${FurnitureInfo.of(p.kind).name} 획득!',
             p.row.toDouble(), p.col + p.w / 2));
         for (final r in _service.collect(board, p)) {
           pops.add(PopFx(r.tile.color, r.tile.special, r.row, r.col));
         }
         offsets.remove(p.id);
-        if (_cleared) {
+        if (p.isJunk) {
+          // Obstacles give nothing.
+          junkCleared++;
+        } else if (_cleared) {
           extras.add(p.kind);
           game.extraFurniture(p.kind);
         } else {
@@ -382,7 +394,7 @@ class PuzzleController extends ChangeNotifier {
     final next = nextFurniture;
     if (next == null) return;
     _spawnClock += dt;
-    final onBoard = board.pieces.length;
+    final onBoard = board.pieces.where((p) => !p.isJunk).length;
     final due = onBoard == 0
         ? _spawnClock >= 2.5
         : onBoard < 2 && _spawnClock >= stage.spawnEvery;
@@ -398,6 +410,29 @@ class PuzzleController extends ChangeNotifier {
     }
     _setOffset(piece.id, -(piece.h + 0.5), 0, 6);
     floats.add(FloatText('${FurnitureInfo.of(next).name} 등장!', 0.6, piece.col + piece.w / 2));
+    hint = null;
+    selected = null;
+    _swapped = {};
+    _combo = 0;
+    _needGravity = true;
+    _phase = PuzzlePhase.settle;
+  }
+
+  /// From stage 13 an obstacle (1x1 or 1x2) drops in now and then.
+  void _maybeSpawnJunk() {
+    if (!stage.hasObstacles) return;
+    final onBoard = board.pieces.where((p) => p.isJunk).length;
+    if (onBoard >= stage.maxObstacles || _junkClock < stage.obstacleEvery) return;
+    final junk = Junk.values[_rng.nextInt(Junk.values.length)];
+    final spawned = _service.spawnPiece(board, FurnitureKind.plant, junk: junk);
+    if (spawned == null) return; // no room yet
+    final (piece, removed) = spawned;
+    _junkClock = 0;
+    for (final r in removed) {
+      pops.add(PopFx(r.tile.color, r.tile.special, r.row, r.col, crushed: true));
+    }
+    _setOffset(piece.id, -(piece.h + 0.5), 0, 6);
+    floats.add(FloatText('${junk.label} 등장!', 0.6, piece.col + 0.5));
     hint = null;
     selected = null;
     _swapped = {};
@@ -422,7 +457,7 @@ class PuzzleController extends ChangeNotifier {
 
   FurnitureKind _rollExtra() {
     final pool = stage.pool;
-    return pool[_rng.nextInt(pool.length)];
+    return pool[_rng.nextInt(pool.length)].withRarity(Economy.rollRarity(_rng));
   }
 
   /// "그만하기" after the clear: ends the job and keeps everything.

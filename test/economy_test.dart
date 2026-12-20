@@ -68,9 +68,9 @@ void main() {
     for (final st in StageDef.all) {
       final list = s.offers[st.number]!;
       expect(list.length, StageDef.goal);
-      expect(list.every(st.pool.contains), isTrue, reason: 'stage ${st.number} uses its pool');
+      expect(list.every((k) => st.pool.contains(k.base)), isTrue, reason: 'stage ${st.number} uses its pool');
       if (st.number < 11) {
-        expect(list.where((k) => k == FurnitureKind.catHouse).length, lessThanOrEqualTo(1));
+        expect(list.where((k) => k.base == FurnitureKind.catHouse).length, lessThanOrEqualTo(1));
       }
       expect(svc.offerFor(s, st).furniture, list);
     }

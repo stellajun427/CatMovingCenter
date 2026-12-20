@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/palette.dart';
+import '../../core/models/catalog.dart';
 import '../../game/furniture.dart';
 import '../../painters/furniture_art.dart';
 import '../controllers/puzzle_controller.dart';
@@ -144,7 +145,7 @@ class BoardPainter extends CustomPainter {
       final o = c.offsets[p.id] ?? (0.0, 0.0);
       final rect = Rect.fromLTWH(l.rect.left + p.col * cell,
           l.rect.top + (p.row + o.$1) * cell, p.w * cell, p.h * cell);
-      _drawPiece(canvas, rect.deflate(cell * 0.05), p.kind, cell);
+      _drawPiece(canvas, rect.deflate(cell * 0.05), p.kind, cell, junk: p.junk);
     }
 
     // Pops.
@@ -202,7 +203,7 @@ class BoardPainter extends CustomPainter {
       canvas.translate(rect.center.dx, rect.center.dy);
       canvas.scale(s);
       canvas.translate(-rect.center.dx, -rect.center.dy);
-      _drawPiece(canvas, rect.deflate(cell * 0.05), f.kind, cell, glow: true);
+      _drawPiece(canvas, rect.deflate(cell * 0.05), f.kind, cell, glow: f.junk == null, junk: f.junk);
       canvas.restore();
     }
 
@@ -420,25 +421,92 @@ class BoardPainter extends CustomPainter {
     }
   }
 
-  /// A moving box with the furniture drawn on it.
-  void _drawPiece(Canvas canvas, Rect r, FurnitureKind kind, double cell, {bool glow = false}) {
+  /// A moving box with the furniture drawn on it. Rarer furniture gets a
+  /// ring in its rarity colour; obstacles are grey crates.
+  void _drawPiece(Canvas canvas, Rect r, FurnitureKind kind, double cell,
+      {bool glow = false, Junk? junk}) {
+    if (junk != null) {
+      _drawJunk(canvas, r, junk, cell);
+      return;
+    }
     final rr = RRect.fromRectAndRadius(r, Radius.circular(cell * 0.18));
     if (glow) {
       _fill.color = const Color(0x66FFF3A0);
       canvas.drawRRect(rr.inflate(cell * 0.15), _fill);
+    }
+    final rarity = kind.rarity;
+    if (rarity != Rarity.common) {
+      _fill.color = RarityColors.of(rarity);
+      canvas.drawRRect(rr.inflate(cell * 0.09), _fill);
     }
     _fill.color = const Color(0xFFB98A5A);
     canvas.drawRRect(rr.shift(Offset(0, cell * 0.06)), _fill);
     _fill.color = const Color(0xFFE6BE8A);
     canvas.drawRRect(rr, _fill);
     // Tape across the top.
-    _fill.color = const Color(0xFFF6DDB2);
+    _fill.color = rarity == Rarity.common ? const Color(0xFFF6DDB2) : RarityColors.of(rarity);
     canvas.drawRect(Rect.fromLTWH(r.center.dx - cell * 0.18, r.top, cell * 0.36, r.height * 0.22), _fill);
     _line
       ..color = Palette.outline
       ..strokeWidth = math.max(2, cell * 0.06);
     canvas.drawRRect(rr, _line);
     FurnitureArt.drawThumbnail(canvas, FurnitureSpec.of(kind), r.deflate(cell * 0.12));
+  }
+
+  /// An obstacle: a grey crate with an empty can or an old umbrella on it.
+  void _drawJunk(Canvas canvas, Rect r, Junk junk, double cell) {
+    final rr = RRect.fromRectAndRadius(r, Radius.circular(cell * 0.14));
+    _fill.color = const Color(0xFF8E8A86);
+    canvas.drawRRect(rr.shift(Offset(0, cell * 0.06)), _fill);
+    _fill.color = const Color(0xFFBDB8B2);
+    canvas.drawRRect(rr, _fill);
+    // Diagonal slats.
+    final slat = Paint()
+      ..color = const Color(0xFFA7A29C)
+      ..strokeWidth = math.max(2, cell * 0.08);
+    canvas.save();
+    canvas.clipRRect(rr);
+    for (var y = r.top - r.width; y < r.bottom; y += cell * 0.45) {
+      canvas.drawLine(Offset(r.left, y + r.width), Offset(r.right, y), slat);
+    }
+    canvas.restore();
+    _line
+      ..color = Palette.outline
+      ..strokeWidth = math.max(2, cell * 0.06);
+    canvas.drawRRect(rr, _line);
+    final c = r.center;
+    final s = cell * 0.5;
+    switch (junk) {
+      case Junk.can:
+        // A dented tin can.
+        final body = RRect.fromRectAndRadius(
+            Rect.fromCenter(center: c, width: s * 0.9, height: s * 1.15), Radius.circular(s * 0.12));
+        _fill.color = const Color(0xFFDCE3E8);
+        canvas.drawRRect(body, _fill);
+        _fill.color = const Color(0xFFFF9A8E);
+        canvas.drawRect(Rect.fromCenter(center: c, width: s * 0.9, height: s * 0.42), _fill);
+        canvas.drawRRect(body, _line);
+        canvas.drawLine(c + Offset(s * 0.15, -s * 0.5), c + Offset(s * 0.3, -s * 0.2), _line);
+      case Junk.umbrella:
+        // An old folded umbrella with a crook handle.
+        final top = Offset(c.dx, r.top + cell * 0.22);
+        final bottom = Offset(c.dx, r.bottom - cell * 0.35);
+        final canopy = Path()
+          ..moveTo(top.dx, top.dy)
+          ..lineTo(c.dx + s * 0.38, bottom.dy - s * 0.6)
+          ..lineTo(c.dx, bottom.dy)
+          ..lineTo(c.dx - s * 0.38, bottom.dy - s * 0.6)
+          ..close();
+        _fill.color = const Color(0xFF8FA3B8);
+        canvas.drawPath(canopy, _fill);
+        canvas.drawPath(canopy, _line);
+        final handle = Path()
+          ..moveTo(c.dx, bottom.dy)
+          ..lineTo(c.dx, bottom.dy + s * 0.35)
+          ..arcToPoint(Offset(c.dx - s * 0.3, bottom.dy + s * 0.35),
+              radius: Radius.circular(s * 0.15));
+        canvas.drawPath(handle, _line);
+    }
   }
 
   void _text(Canvas canvas, String text, Offset center, double size, double alpha) {

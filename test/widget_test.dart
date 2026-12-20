@@ -96,7 +96,7 @@ void main() {
     await openHome(tester, game: game);
     await tester.tap(find.byKey(const ValueKey('nav-furniture')));
     await tester.pumpAndSettle();
-    for (final kind in FurnitureKind.values) {
+    for (final kind in FurnitureKindRarity.commons) {
       expect(find.byKey(ValueKey('card-${kind.name}')), findsOneWidget);
     }
     await tester.tap(find.byKey(const ValueKey('card-sofa')));
@@ -361,4 +361,25 @@ void main() {
       await tester.pumpAndSettle();
     });
   }
+
+  testWidgets('furniture tab shows each rarity on its own tab', (tester) async {
+    final game = await newGame(tester);
+    game.save.counts[FurnitureKind.sofaLegend] = 1;
+    await openHome(tester, game: game);
+    await tester.tap(find.byKey(const ValueKey('nav-furniture')));
+    await tester.pumpAndSettle();
+    for (final r in Rarity.values) {
+      expect(find.byKey(ValueKey('rarity-tab-${r.name}')), findsOneWidget);
+    }
+    expect(find.byKey(const ValueKey('card-sofaLegend')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('rarity-tab-legend')));
+    await tester.pumpAndSettle();
+    for (final kind in FurnitureKindRarity.commons) {
+      expect(find.byKey(ValueKey('card-${kind.withRarity(Rarity.legend).name}')), findsOneWidget);
+    }
+    await tester.tap(find.byKey(const ValueKey('card-sofaLegend')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('detail-rarity')), findsOneWidget);
+    expect(find.text('황금 소파'), findsWidgets);
+  });
 }

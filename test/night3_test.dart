@@ -18,7 +18,7 @@ import 'puzzle_play_test.dart' show play;
 
 void main() {
   group('time limits', () {
-    test('stages 1-4 have 90s, 5-8 80s, 9-12 75s', () {
+    test('stages 1-4 have 90s, 5-8 80s, 9-24 75s', () {
       for (final st in StageDef.all) {
         final want = st.number <= 4 ? 90 : (st.number <= 8 ? 80 : 75);
         expect(st.seconds, want, reason: 'stage ${st.number}');

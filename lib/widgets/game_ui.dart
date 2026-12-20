@@ -259,6 +259,26 @@ class _ThumbPainter extends CustomPainter {
   bool shouldRepaint(covariant _ThumbPainter old) => old.kind != kind;
 }
 
+/// A small pill with a furniture rarity (일반 / 고급 / 희귀 / 전설).
+class RarityTag extends StatelessWidget {
+  const RarityTag({super.key, required this.rarity, this.size = 10});
+  final Rarity rarity;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: EdgeInsets.symmetric(horizontal: size * 0.5, vertical: size * 0.1),
+        decoration: BoxDecoration(
+          color: RarityColors.of(rarity),
+          borderRadius: BorderRadius.circular(size),
+          border: Border.all(color: RarityColors.dark(rarity), width: 1.2),
+        ),
+        child: Text(rarity.label,
+            style: TextStyle(
+                color: Palette.text, fontSize: size, fontWeight: FontWeight.w900, height: 1.2)),
+      );
+}
+
 /// White card with a chunky outline, used for pop-ups.
 class PopCard extends StatelessWidget {
   const PopCard({

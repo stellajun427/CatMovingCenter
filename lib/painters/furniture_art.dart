@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../app/palette.dart';
+import '../core/models/catalog.dart';
 import '../game/furniture.dart';
 
 /// Draws the sample furniture with chunky rounded vector shapes.
@@ -33,7 +34,25 @@ class FurnitureArt {
               height: cw * 0.32),
           _fill);
     }
-    switch (spec.kind) {
+    final rarity = spec.kind.rarity;
+    if (rarity == Rarity.legend) _glow(canvas, spec, base, footprint, cw);
+    final filter = _rarityFilter(rarity);
+    if (filter != null) {
+      final top = base.dy - (spec.height + 0.8) * cw;
+      canvas.saveLayer(
+          Rect.fromLTRB(footprint.left - cw, top, footprint.right + cw, footprint.bottom + cw),
+          Paint()..colorFilter = filter);
+    }
+    _drawShape(canvas, spec, base, footprint, cw, time);
+    if (filter != null) canvas.restore();
+    if (rarity == Rarity.rare || rarity == Rarity.legend) {
+      _sparkles(canvas, spec, base, footprint, cw, time, rarity == Rarity.legend);
+    }
+  }
+
+  static void _drawShape(
+      Canvas canvas, FurnitureSpec spec, Offset base, Rect footprint, double cw, double time) {
+    switch (spec.kind.base) {
       case FurnitureKind.rug:
         _rug(canvas, footprint, cw);
         break;
@@ -58,6 +77,77 @@ class FurnitureArt {
       case FurnitureKind.catHouse:
         _catHouse(canvas, base, cw);
         break;
+      default:
+        break;
+    }
+  }
+
+  // ------------------------------------------------------------ rarity
+
+  /// 고급 and 희귀 pieces come in another colourway; 전설 pieces are gold.
+  static ColorFilter? _rarityFilter(Rarity r) => switch (r) {
+        Rarity.common => null,
+        Rarity.fine => _hue(130),
+        Rarity.rare => _hue(235),
+        Rarity.legend => const ColorFilter.mode(Color(0xFFFFC233), BlendMode.color),
+      };
+
+  static final _hues = <int, ColorFilter>{};
+
+  /// Turns every colour around the colour wheel by [deg], keeping how light
+  /// it is, so a piece keeps its shading in new colours.
+  static ColorFilter _hue(int deg) => _hues[deg] ??= () {
+        final a = deg * math.pi / 180;
+        final c = math.cos(a);
+        final s = math.sin(a);
+        return ColorFilter.matrix(<double>[
+          0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928, 0, 0,
+          0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.140, 0.072 - c * 0.072 - s * 0.283, 0, 0,
+          0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072, 0, 0,
+          0, 0, 0, 1, 0,
+        ]);
+      }();
+
+  static void _glow(Canvas c, FurnitureSpec spec, Offset base, Rect fp, double cw) {
+    final h = spec.flat ? fp.height : spec.height * cw;
+    final centre = spec.flat ? fp.center : base - Offset(0, h / 2);
+    final r = math.max(spec.cols * cw, h) * 0.75;
+    c.drawCircle(
+        centre,
+        r,
+        Paint()
+          ..shader = const RadialGradient(colors: [Color(0x88FFE27A), Color(0x00FFE27A)])
+              .createShader(Rect.fromCircle(center: centre, radius: r)));
+  }
+
+  static void _sparkles(Canvas c, FurnitureSpec spec, Offset base, Rect fp, double cw,
+      double time, bool gold) {
+    final h = spec.flat ? fp.height : spec.height * cw;
+    final top = spec.flat ? fp.top : base.dy - h;
+    final w = spec.cols * cw;
+    final spots = [
+      Offset(base.dx - w * 0.42, top + h * 0.22),
+      Offset(base.dx + w * 0.4, top + h * 0.05),
+      Offset(base.dx + w * 0.18, top + h * 0.62),
+    ];
+    final fill = Paint()..color = gold ? const Color(0xFFFFF4B0) : Colors.white;
+    final edge = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(1.0, cw * 0.035)
+      ..color = gold ? const Color(0xFFE5892A) : const Color(0xFF4F8FDB);
+    for (var i = 0; i < spots.length; i++) {
+      final pulse = 0.75 + 0.25 * math.sin(time * 3 + i * 2.1);
+      final s = cw * (gold ? 0.17 : 0.13) * pulse;
+      final o = spots[i];
+      final star = Path()
+        ..moveTo(o.dx, o.dy - s)
+        ..quadraticBezierTo(o.dx, o.dy, o.dx + s, o.dy)
+        ..quadraticBezierTo(o.dx, o.dy, o.dx, o.dy + s)
+        ..quadraticBezierTo(o.dx, o.dy, o.dx - s, o.dy)
+        ..quadraticBezierTo(o.dx, o.dy, o.dx, o.dy - s)
+        ..close();
+      c.drawPath(star, fill);
+      c.drawPath(star, edge);
     }
   }
 

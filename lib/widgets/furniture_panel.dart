@@ -10,8 +10,9 @@ import 'game_ui.dart';
 typedef KindDrag = void Function(FurnitureKind kind, Offset global);
 
 /// The 가구 tab: every furniture kind, how many are left to place and its
-/// level. Drag a card into the house to place it; tap it for details.
-class FurniturePanel extends StatelessWidget {
+/// level, one rarity at a time. Drag a card into the house to place it;
+/// tap it for details.
+class FurniturePanel extends StatefulWidget {
   const FurniturePanel({
     super.key,
     required this.room,
@@ -39,11 +40,23 @@ class FurniturePanel extends StatelessWidget {
   final void Function(FurnitureKind kind) onDragEnd;
 
   @override
+  State<FurniturePanel> createState() => _FurniturePanelState();
+}
+
+class _FurniturePanelState extends State<FurniturePanel> {
+  Rarity _tab = Rarity.common;
+
+  @override
   Widget build(BuildContext context) {
+    final w = widget;
+    final room = w.room;
+    int ownedOf(Rarity r) => FurnitureKindRarity.commons
+        .where((k) => room.owned(k.withRarity(r)) > 0)
+        .length;
     return Container(
-      height: height,
+      height: FurniturePanel.height,
       margin: const EdgeInsets.symmetric(horizontal: 8),
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 14 + navOverlap),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 14 + FurniturePanel.navOverlap),
       decoration: BoxDecoration(
         color: Palette.panel,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
@@ -52,25 +65,38 @@ class FurniturePanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(Icons.chair_rounded, color: Palette.text, size: 20),
-              SizedBox(width: 6),
-              Text('가구',
+              const Icon(Icons.chair_rounded, color: Palette.text, size: 20),
+              const SizedBox(width: 4),
+              const Text('가구',
                   style: TextStyle(
                       color: Palette.text, fontSize: 17, fontWeight: FontWeight.w900)),
-              SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  '끌어서 놓기 · 눌러서 강화 · 놓은 가구를 끌면 옮겨요',
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      color: Palette.textSoft, fontSize: 11, fontWeight: FontWeight.w600),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Row(
+                    children: [
+                      for (final r in Rarity.values)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: _RarityTab(
+                            key: ValueKey('rarity-tab-${r.name}'),
+                            rarity: r,
+                            owned: ownedOf(r),
+                            selected: r == _tab,
+                            onTap: () => setState(() => _tab = r),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
           Expanded(
             child: LayoutBuilder(builder: (context, c) {
               const gap = 6.0;
@@ -80,7 +106,7 @@ class FurniturePanel extends StatelessWidget {
                 spacing: gap,
                 runSpacing: gap,
                 children: [
-                  for (final kind in FurnitureKind.values)
+                  for (final kind in FurnitureKindRarity.commons.map((k) => k.withRarity(_tab)))
                     SizedBox(
                       width: w,
                       height: h,
@@ -88,12 +114,12 @@ class FurniturePanel extends StatelessWidget {
                         kind: kind,
                         available: room.available(kind),
                         owned: room.owned(kind),
-                        level: levelOf(kind),
-                        upgradeLeft: upgradeLeftOf?.call(kind),
-                        onTap: () => onTapItem(kind),
-                        onDragStart: (p) => onDragStart(kind, p),
-                        onDragUpdate: (p) => onDragUpdate(kind, p),
-                        onDragEnd: () => onDragEnd(kind),
+                        level: w.levelOf(kind),
+                        upgradeLeft: w.upgradeLeftOf?.call(kind),
+                        onTap: () => w.onTapItem(kind),
+                        onDragStart: (p) => w.onDragStart(kind, p),
+                        onDragUpdate: (p) => w.onDragUpdate(kind, p),
+                        onDragEnd: () => w.onDragEnd(kind),
                       ),
                     ),
                 ],
@@ -148,7 +174,11 @@ class _FurnitureCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: Palette.panelBorder, width: 2),
+            border: Border.all(
+                color: kind.rarity == Rarity.common
+                    ? Palette.panelBorder
+                    : RarityColors.of(kind.rarity),
+                width: kind.rarity == Rarity.common ? 2 : 3),
           ),
           child: Stack(
             children: [
@@ -213,4 +243,39 @@ class _FurnitureCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// One rarity button over the furniture cards, with how many of its 8
+/// shapes are owned.
+class _RarityTab extends StatelessWidget {
+  const _RarityTab({
+    super.key,
+    required this.rarity,
+    required this.owned,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final Rarity rarity;
+  final int owned;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          decoration: BoxDecoration(
+            color: selected ? RarityColors.of(rarity) : Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+                color: selected ? Palette.outline : RarityColors.dark(rarity), width: 1.6),
+          ),
+          child: Text('${rarity.label} $owned',
+              style: const TextStyle(
+                  color: Palette.text, fontSize: 11.5, fontWeight: FontWeight.w900)),
+        ),
+      );
 }

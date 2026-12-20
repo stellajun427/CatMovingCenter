@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/models/catalog.dart';
+
 /// Colour palette for 고양이 이삿짐센터.
 /// See docs/ART_CONCEPT.md for the reasoning behind each colour.
 class Palette {
@@ -77,4 +79,25 @@ class Palette {
   static const ok = Color(0xFF7FD69A);
   static const bad = Color(0xFFFF8080);
   static const heart = Color(0xFFFF7A90);
+}
+
+/// Furniture rarity colours: 일반 beige, 고급 green, 희귀 blue, 전설 gold.
+class RarityColors {
+  RarityColors._();
+
+  static const _main = [
+    Color(0xFFE9C9A3),
+    Color(0xFF8ED98A),
+    Color(0xFF8CC2FF),
+    Color(0xFFFFC233),
+  ];
+  static const _dark = [
+    Color(0xFFC9A57E),
+    Color(0xFF4FA35A),
+    Color(0xFF4F8FDB),
+    Color(0xFFE5892A),
+  ];
+
+  static Color of(Rarity r) => _main[r.index];
+  static Color dark(Rarity r) => _dark[r.index];
 }

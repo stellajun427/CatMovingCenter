@@ -323,7 +323,8 @@ class GameService {
 
   // ------------------------------------------------------- stage offers
 
-  /// Draws a furniture list for [stage] from its pool.
+  /// Draws a furniture list for [stage] from its pool. Each piece's
+  /// rarity is rolled on its own (일반 70%, 고급 20%, 희귀 8%, 전설 2%).
   List<FurnitureKind> rollOffer(StageDef stage) {
     final pool = stage.pool;
     final out = <FurnitureKind>[];
@@ -332,17 +333,27 @@ class GameService {
       // At most one cat house, except on the last stages.
       if (k == FurnitureKind.catHouse &&
           stage.number < 11 &&
-          out.contains(FurnitureKind.catHouse)) {
+          out.any((x) => x.base == FurnitureKind.catHouse)) {
         continue;
       }
-      out.add(k);
+      out.add(k.withRarity(Economy.rollRarity(_rng)));
     }
     return out;
   }
 
   /// Draws new lists for every stage once a day. Returns true if it did.
   bool refreshOffers(SaveData s, String today) {
-    if (s.offersDay == today) return false;
+    if (s.offersDay == today) {
+      // Stages added since today's lists were drawn get one now.
+      var added = false;
+      for (final st in StageDef.all) {
+        if (s.offers[st.number] == null) {
+          s.offers[st.number] = rollOffer(st);
+          added = true;
+        }
+      }
+      return added;
+    }
     s.offersDay = today;
     for (final st in StageDef.all) {
       s.offers[st.number] = rollOffer(st);

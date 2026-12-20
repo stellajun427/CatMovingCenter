@@ -29,16 +29,44 @@ class Tile {
   bool get isBox => color == boxColor;
 }
 
-/// A piece of furniture on the board, taking [w] x [h] cells.
+/// Furniture-like obstacles that drop in from stage 13. They move like
+/// furniture but give nothing when they reach the bottom.
+enum Junk { can, umbrella }
+
+extension JunkInfo on Junk {
+  String get label => const ['빈 깡통', '낡은 우산'][index];
+  int get w => 1;
+  int get h => this == Junk.can ? 1 : 2;
+}
+
+/// A piece of furniture on the board, taking [w] x [h] cells, or an
+/// obstacle ([junk]) that moves the same way.
 class Piece {
   Piece(this.id, this.kind, this.row, this.col)
-      : w = FurnitureInfo.of(kind).pw,
+      : junk = null,
+        w = FurnitureInfo.of(kind).pw,
         h = FurnitureInfo.of(kind).ph;
 
+  Piece.obstacle(this.id, Junk this.junk, this.row, this.col)
+      : kind = FurnitureKind.plant,
+        w = junk.w,
+        h = junk.h;
+
   final int id;
+
+  /// The furniture kind. Not used for an obstacle.
   final FurnitureKind kind;
+
+  /// Set for an obstacle: it gives nothing when it is cleared off the board.
+  final Junk? junk;
+  bool get isJunk => junk != null;
+
   final int w;
   final int h;
+
+  Piece copy() => junk == null
+      ? Piece(id, kind, row, col)
+      : Piece.obstacle(id, junk!, row, col);
 
   /// Top-left cell.
   int row;
@@ -113,7 +141,7 @@ class Board {
       if (t != null) b._tiles[i] = Tile(t.id, t.color, t.special, t.hp);
     }
     for (final p in pieces) {
-      b.addPiece(Piece(p.id, p.kind, p.row, p.col));
+      b.addPiece(p.copy());
     }
     return b;
   }
