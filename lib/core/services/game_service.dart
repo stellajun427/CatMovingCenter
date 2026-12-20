@@ -324,7 +324,7 @@ class GameService {
   // ------------------------------------------------------- stage offers
 
   /// Draws a furniture list for [stage] from its pool. Each piece's
-  /// rarity is rolled on its own (일반 70%, 고급 20%, 희귀 8%, 전설 2%).
+  /// rarity is rolled on its own; later stages give rarer pieces more often.
   List<FurnitureKind> rollOffer(StageDef stage) {
     final pool = stage.pool;
     final out = <FurnitureKind>[];
@@ -336,7 +336,7 @@ class GameService {
           out.any((x) => x.base == FurnitureKind.catHouse)) {
         continue;
       }
-      out.add(k.withRarity(Economy.rollRarity(_rng)));
+      out.add(k.withRarity(Economy.rollRarity(_rng, stage.number)));
     }
     return out;
   }

@@ -38,17 +38,43 @@ void main() {
       expect(Rarity.values.map((r) => r.label).toList(), ['일반', '고급', '희귀', '전설']);
     });
 
-    test('rarities come out about 70/20/8/2', () {
-      final n = {for (final r in Rarity.values) r: 0};
-      final rng2 = math.Random(5);
-      for (var i = 0; i < 20000; i++) {
-        final r = Economy.rollRarity(rng2);
-        n[r] = n[r]! + 1;
+    test('rarer pieces come more often on later stages', () {
+      List<int> pct(int n) => [for (final p in Economy.rarityOdds(n)) (p * 1000).round()];
+      expect(pct(1), [850, 130, 20, 0]);
+      expect(pct(24), [550, 280, 130, 40]);
+      for (var n = 1; n <= 24; n++) {
+        final o = Economy.rarityOdds(n);
+        expect(o.fold<double>(0, (a, b) => a + b), closeTo(1, 1e-9));
+        expect(o.every((p) => p >= 0), isTrue);
+        if (n <= 6) expect(o[3], 0, reason: 'no legend on stage $n');
+        if (n > 1) {
+          final prev = Economy.rarityOdds(n - 1);
+          expect(o[0], lessThan(prev[0]));
+          for (var i = 1; i < 4; i++) {
+            expect(o[i], greaterThanOrEqualTo(prev[i]));
+          }
+        }
       }
-      expect(n[Rarity.common]! / 20000, closeTo(0.70, 0.02));
-      expect(n[Rarity.fine]! / 20000, closeTo(0.20, 0.02));
-      expect(n[Rarity.rare]! / 20000, closeTo(0.08, 0.015));
-      expect(n[Rarity.legend]! / 20000, closeTo(0.02, 0.01));
+      expect(Economy.rarityOdds(7)[3], greaterThan(0));
+    });
+
+    test('rolls follow the stage odds', () {
+      for (final n in [1, 24]) {
+        final rng = math.Random(n);
+        final count = {for (final r in Rarity.values) r: 0};
+        for (var i = 0; i < 20000; i++) {
+          final r = Economy.rollRarity(rng, n);
+          count[r] = count[r]! + 1;
+        }
+        final odds = Economy.rarityOdds(n);
+        for (final r in Rarity.values) {
+          expect(count[r]! / 20000, closeTo(odds[r.index], 0.015), reason: 'stage $n ${r.label}');
+        }
+      }
+      final rng = math.Random(7);
+      for (var i = 0; i < 5000; i++) {
+        expect(Economy.rollRarity(rng, 3), isNot(Rarity.legend));
+      }
     });
 
     test('rarer pieces give more per star', () {

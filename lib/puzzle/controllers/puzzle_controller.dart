@@ -457,7 +457,7 @@ class PuzzleController extends ChangeNotifier {
 
   FurnitureKind _rollExtra() {
     final pool = stage.pool;
-    return pool[_rng.nextInt(pool.length)].withRarity(Economy.rollRarity(_rng));
+    return pool[_rng.nextInt(pool.length)].withRarity(Economy.rollRarity(_rng, stage.number));
   }
 
   /// "그만하기" after the clear: ends the job and keeps everything.

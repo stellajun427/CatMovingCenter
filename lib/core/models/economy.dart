@@ -23,14 +23,27 @@ class Economy {
 
   // ------------------------------------------------------------- rarity
 
-  /// Chance of each rarity when a piece is drawn: 일반 70%, 고급 20%,
-  /// 희귀 8%, 전설 2%.
-  static const rarityOdds = <double>[0.70, 0.20, 0.08, 0.02];
+  /// Last stage that never gives a 전설 piece.
+  static const noLegendUpTo = 6;
 
-  static Rarity rollRarity(math.Random rng) {
+  /// Chance of each rarity (일반, 고급, 희귀, 전설) on [stageNumber].
+  /// Stage 1 is 85/13/2/0 and stage 24 is 55/28/13/4, rising evenly in
+  /// between. 전설 stays at 0 up to stage 6, then rises evenly to 4%.
+  static List<double> rarityOdds(int stageNumber) {
+    final n = stageNumber.clamp(1, 24);
+    final t = (n - 1) / 23;
+    final fine = 0.13 + 0.15 * t;
+    final rare = 0.02 + 0.11 * t;
+    final legend =
+        n <= noLegendUpTo ? 0.0 : 0.04 * (n - noLegendUpTo) / (24 - noLegendUpTo);
+    return [1 - fine - rare - legend, fine, rare, legend];
+  }
+
+  static Rarity rollRarity(math.Random rng, int stageNumber) {
+    final odds = rarityOdds(stageNumber);
     var r = rng.nextDouble();
     for (final rarity in Rarity.values) {
-      r -= rarityOdds[rarity.index];
+      r -= odds[rarity.index];
       if (r < 0) return rarity;
     }
     return Rarity.common;
