@@ -88,8 +88,21 @@ class FurnitureArt {
         Rarity.common => null,
         Rarity.fine => _hue(130),
         Rarity.rare => _hue(235),
-        Rarity.legend => const ColorFilter.mode(Color(0xFFFFC233), BlendMode.color),
+        Rarity.legend => _gold,
       };
+
+  /// Gold: keeps how light each colour is and turns it gold. It works on
+  /// colour only, so see-through pixels stay see-through.
+  static final _gold = () {
+    const lr = 0.2126, lg = 0.7152, lb = 0.0722;
+    List<double> row(double k, double add) => [k * lr, k * lg, k * lb, 0, add * 255];
+    return ColorFilter.matrix(<double>[
+      ...row(0.65, 0.35),
+      ...row(0.65, 0.20),
+      ...row(0.40, 0.00),
+      0, 0, 0, 1, 0,
+    ]);
+  }();
 
   static final _hues = <int, ColorFilter>{};
 
