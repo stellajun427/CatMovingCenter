@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:cat_moving_center/core/models/stage_data.dart';
-import 'package:cat_moving_center/puzzle/controllers/puzzle_controller.dart';
+import 'package:cat_moving_center/puzzle/models/puzzle_fx.dart';
 
 import 'puzzle_play_test.dart' show play;
 
