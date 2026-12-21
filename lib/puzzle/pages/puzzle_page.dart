@@ -943,10 +943,8 @@ class _ClearCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 10),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-            mainAxisSize: MainAxisSize.min,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               const CoinIcon(size: 22),
               const SizedBox(width: 6),
