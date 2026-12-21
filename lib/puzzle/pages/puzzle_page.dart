@@ -112,6 +112,26 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
 
   bool _shop = false;
 
+  /// "정말로 그만할까요?" is showing. The clock waits meanwhile.
+  bool _quitAsk = false;
+
+  void _askQuit() {
+    setState(() => _quitAsk = true);
+    c.held = true;
+  }
+
+  void _cancelQuit() {
+    setState(() => _quitAsk = false);
+    c.held = false;
+    c.resume();
+  }
+
+  void _confirmQuit() {
+    setState(() => _quitAsk = false);
+    c.held = false;
+    c.giveUp();
+  }
+
   void _tapPunch() {
     if (c.togglePunch()) return;
     // None left: offer to buy some. The clock waits meanwhile.
@@ -140,7 +160,7 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
               children: [
                 Column(
                   children: [
-                    _Hud(c: c, onPause: c.pause, onStop: c.stopNow),
+                    _Hud(c: c, onPause: c.pause, onStop: _askQuit),
                     Expanded(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
@@ -217,8 +237,13 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
                   Center(
                     child: _PunchShop(
                       onClose: _closeShop,
-                      onBuy: (bundle) {
-                        if (c.game.buyPunches(bundle: bundle)) {
+                      onBuy: (buy) {
+                        final ok = switch (buy) {
+                          _PunchBuy.gold => c.game.buyPunchWithGold(),
+                          _PunchBuy.one => c.game.buyPunches(),
+                          _PunchBuy.bundle => c.game.buyPunches(bundle: true),
+                        };
+                        if (ok) {
                           _closeShop();
                         } else {
                           setState(() {});
@@ -229,13 +254,23 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
                 ],
                 if (c.phase == PuzzlePhase.ready)
                   _Countdown(left: c.readyLeft, tip: c.stage.number <= 2),
-                if (c.paused) ...[
+                if (c.paused && !_quitAsk) ...[
                   const Positioned.fill(child: Scrim()),
                   Center(
                     child: _PauseCard(
                       cleared: c.cleared,
                       onResume: c.resume,
-                      onQuit: c.giveUp,
+                      onQuit: _askQuit,
+                    ),
+                  ),
+                ],
+                if (_quitAsk && c.phase != PuzzlePhase.ended) ...[
+                  const Positioned.fill(child: Scrim()),
+                  Center(
+                    child: _QuitCard(
+                      cleared: c.cleared,
+                      onStay: _cancelQuit,
+                      onQuit: _confirmQuit,
                     ),
                   ),
                 ],
@@ -542,30 +577,53 @@ class _ItemButton extends StatelessWidget {
 }
 
 /// Buy 냥냥펀치 with diamonds, from inside a stage.
+enum _PunchBuy { gold, one, bundle }
+
 class _PunchShop extends StatelessWidget {
   const _PunchShop({required this.onClose, required this.onBuy});
   final VoidCallback onClose;
-  final void Function(bool bundle) onBuy;
+  final void Function(_PunchBuy buy) onBuy;
 
   @override
   Widget build(BuildContext context) {
     final game = GameScope.of(context);
     final (n, bundlePrice) = Economy.punchBundle;
-    Widget row(String label, int price, bool bundle, Key key) => Padding(
+    final goldBought = game.punchGoldBought;
+    final goldLeft = goldBought < Economy.punchGoldPerDay;
+    Widget row(String label, bool enabled, _PunchBuy buy, Key key,
+            {String? note}) =>
+        Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Row(
             children: [
               const Icon(Icons.back_hand_rounded, size: 22, color: Palette.outline),
               const SizedBox(width: 8),
-              Expanded(child: Text(label, style: gameText(15, weight: FontWeight.w900))),
-              PillButton(
-                key: key,
-                label: '$price',
-                leading: const DiamondIcon(size: 18),
-                color: Palette.gem,
-                enabled: game.diamonds >= price,
-                onTap: () => onBuy(bundle),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, style: gameText(15, weight: FontWeight.w900)),
+                    if (note != null) Text(note, style: gameText(11, color: Palette.textSoft)),
+                  ],
+                ),
               ),
+              buy == _PunchBuy.gold
+                  ? PillButton(
+                      key: key,
+                      label: '${Economy.punchGoldPrice}',
+                      leading: const CoinIcon(size: 18),
+                      color: Palette.yellow,
+                      enabled: enabled,
+                      onTap: () => onBuy(buy),
+                    )
+                  : PillButton(
+                      key: key,
+                      label: '${buy == _PunchBuy.bundle ? bundlePrice : Economy.punchPrice}',
+                      leading: const DiamondIcon(size: 18),
+                      color: Palette.gem,
+                      enabled: enabled,
+                      onTap: () => onBuy(buy),
+                    ),
             ],
           ),
         );
@@ -581,13 +639,27 @@ class _PunchShop extends StatelessWidget {
           const SizedBox(height: 4),
           Text('블럭 하나를 부숴요. 시간은 잠시 멈춰 있어요',
               textAlign: TextAlign.center, style: gameText(12.5, color: Palette.textSoft)),
-          row('1개', Economy.punchPrice, false, const ValueKey('buy-punch-1')),
-          row('$n개', bundlePrice, true, const ValueKey('buy-punch-5')),
+          row(
+            '골드로 1개',
+            goldLeft && game.gold >= Economy.punchGoldPrice,
+            _PunchBuy.gold,
+            const ValueKey('buy-punch-gold'),
+            note: goldLeft
+                ? '골드로 사기 (오늘 $goldBought/${Economy.punchGoldPerDay})'
+                : '오늘은 골드로 다 샀어요 · 내일 다시 살 수 있어요',
+          ),
+          row('1개', game.diamonds >= Economy.punchPrice, _PunchBuy.one,
+              const ValueKey('buy-punch-1')),
+          row('$n개', game.diamonds >= bundlePrice, _PunchBuy.bundle,
+              const ValueKey('buy-punch-5')),
           const SizedBox(height: 10),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text('가진 다이아 ', style: gameText(12.5, color: Palette.textSoft)),
+              Text('가진 골드 ', style: gameText(12.5, color: Palette.textSoft)),
+              const CoinIcon(size: 14),
+              Text(' ${game.gold}', style: gameText(12.5, weight: FontWeight.w900)),
+              Text('   다이아 ', style: gameText(12.5, color: Palette.textSoft)),
               const DiamondIcon(size: 14),
               Text(' ${game.diamonds}', style: gameText(12.5, weight: FontWeight.w900)),
             ],
@@ -745,6 +817,49 @@ class _PauseCard extends StatelessWidget {
           PillButton(
             key: const ValueKey('give-up'),
             label: cleared ? '그만하기' : '그만두기',
+            icon: Icons.close_rounded,
+            color: Palette.panel,
+            onTap: onQuit,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Asks once more before the job ends.
+class _QuitCard extends StatelessWidget {
+  const _QuitCard({required this.cleared, required this.onStay, required this.onQuit});
+  final bool cleared;
+  final VoidCallback onStay;
+  final VoidCallback onQuit;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopCard(
+      key: const ValueKey('quit-confirm'),
+      width: 290,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('정말로 그만할까요?', style: gameText(20, weight: FontWeight.w900)),
+          const SizedBox(height: 6),
+          Text(cleared ? '받은 보상과 옮긴 가구는 그대로예요' : '그만두면 이번 의뢰는 실패로 끝나요',
+              textAlign: TextAlign.center,
+              style: gameText(12.5, color: Palette.textSoft)),
+          const SizedBox(height: 14),
+          PillButton(
+            key: const ValueKey('quit-stay'),
+            label: '계속하기',
+            icon: Icons.play_arrow_rounded,
+            color: Palette.mint,
+            big: true,
+            onTap: onStay,
+          ),
+          const SizedBox(height: 8),
+          PillButton(
+            key: const ValueKey('quit-yes'),
+            label: '그만하기',
             icon: Icons.close_rounded,
             color: Palette.panel,
             onTap: onQuit,

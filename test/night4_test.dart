@@ -139,14 +139,14 @@ void main() {
   });
 
   group('24 stages', () {
-    test('24 stages, none under 75 seconds, unlock stars keep rising', () {
+    test('24 stages, all 60 seconds, unlock stars keep rising', () {
       expect(StageDef.all.length, 24);
       for (final st in StageDef.all) {
         expect(st.seconds, greaterThanOrEqualTo(StageDef.minSeconds), reason: 'stage ${st.number}');
         expect(st.furniture.length, greaterThanOrEqualTo(StageDef.goal));
       }
       for (var n = 13; n <= 24; n++) {
-        expect(StageDef.all[n - 1].seconds, 75);
+        expect(StageDef.all[n - 1].seconds, 60);
         expect(Economy.starsToUnlock(n), greaterThan(Economy.starsToUnlock(n - 1)));
       }
       expect(StageDef.all.where((s) => s.hasObstacles).map((s) => s.number).first, 13);

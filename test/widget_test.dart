@@ -124,6 +124,10 @@ void main() {
     expect(find.byKey(const ValueKey('detail-copies')), findsOneWidget);
     expect(find.text('2/2'), findsOneWidget);
     expect(find.byKey(const ValueKey('detail-stars')), findsOneWidget);
+    // What the next star adds: a 3x1 rug goes from +15% to +24% cat gold.
+    expect(find.byKey(const ValueKey('detail-upgrade-preview')), findsOneWidget);
+    expect(find.text('강화하면 고양이 골드 +15% → +24%'), findsOneWidget);
+    expect(find.text('높은 등급 고양이 확률 +3 → +6'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('detail-upgrade')));
     await tester.pumpAndSettle();
     // Gold is paid now, the new star comes when the time is up.
@@ -132,6 +136,7 @@ void main() {
     expect(game.upgrading, FurnitureKind.rug);
     expect(find.byKey(const ValueKey('detail-upgrading')), findsOneWidget);
     expect(find.text('무료 완성'), findsOneWidget);
+    expect(find.text('강화가 끝나면 고양이 골드 +15% → +24%'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('detail-speedup')));
     await tester.pumpAndSettle();
     expect(game.level(FurnitureKind.rug), 2);
@@ -225,7 +230,22 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('pause')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('pause-card')), findsOneWidget);
+    // Quitting asks once more; the clock waits while it asks.
     await tester.tap(find.byKey(const ValueKey('give-up')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('quit-confirm')), findsOneWidget);
+    expect(find.text('정말로 그만할까요?'), findsOneWidget);
+    expect(page.c.held as bool, isTrue);
+    await tester.tap(find.byKey(const ValueKey('quit-stay')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('quit-confirm')), findsNothing);
+    expect(page.c.paused as bool, isFalse);
+    expect(page.c.held as bool, isFalse);
+    await tester.tap(find.byKey(const ValueKey('pause')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('give-up')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('quit-yes')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('fail-card')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('fail-stages')));

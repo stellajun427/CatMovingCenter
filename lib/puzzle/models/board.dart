@@ -2,31 +2,19 @@ import '../../core/models/catalog.dart';
 
 /// Special blocks made by bigger matches.
 ///
-/// - [lineH] / [lineV]: 4 in a row; clears a whole row or column.
-/// - [bomb]: 5 in a row; clears the 3x3 around it.
-/// - [colorBomb]: an L or T shape; clears every block of its colour.
+/// - [lineH] / [lineV]: 4 in a straight line; clears a whole row or column.
+/// - [bomb]: a burst of 5 or more connected blocks; clears the 3x3 around it.
+/// - [colorBomb]: 5 or more in a straight line (the rainbow block); clears
+///   every block of its colour.
 enum Special { none, lineH, lineV, bomb, colorBomb }
 
-/// A coloured block on the board, or a box blocker ([isBox]).
+/// A coloured block on the board.
 class Tile {
-  Tile(this.id, this.color, [this.special = Special.none, this.hp = 0]);
-
-  /// A box: no colour, can't be moved or matched, and breaks only when
-  /// blocks next to it are cleared ([hp] hits).
-  Tile.box(this.id, this.hp)
-      : color = boxColor,
-        special = Special.none;
-
-  static const boxColor = -1;
+  Tile(this.id, this.color, [this.special = Special.none]);
 
   final int id;
   int color;
   Special special;
-
-  /// Hits a box can still take (0 for normal blocks).
-  int hp;
-
-  bool get isBox => color == boxColor;
 }
 
 /// Furniture-like obstacles that drop in from stage 13. They move like
@@ -81,15 +69,30 @@ typedef Cell = (int, int); // (row, col)
 
 /// The match-3 board: a grid of blocks with furniture pieces mixed in.
 /// Row 0 is the top.
+///
+/// A stage can cut a few cells off the top of some columns ([cut]): those
+/// cells are holes that never hold a block or furniture. Every column still
+/// reaches the bottom.
+///
+/// Boxes are cages fixed to a cell ([cage] = hits left). The block inside
+/// is a normal block that can't be swapped; blocks fall through a cage, so
+/// when room opens below, the caged block drops out and the one above
+/// drops in.
 class Board {
-  Board(this.cols, this.rows)
-      : _tiles = List.filled(cols * rows, null),
-        _pieceAt = List.filled(cols * rows, null);
+  Board(this.cols, this.rows, {List<int>? cut})
+      : cut = List.unmodifiable(cut ?? List.filled(cols, 0)),
+        _tiles = List.filled(cols * rows, null),
+        _pieceAt = List.filled(cols * rows, null),
+        _cage = List.filled(cols * rows, 0);
 
   final int cols;
   final int rows;
+
+  /// Holes cut off the top of each column.
+  final List<int> cut;
   final List<Tile?> _tiles;
   final List<Piece?> _pieceAt;
+  final List<int> _cage;
   final List<Piece> pieces = [];
   int nextId = 1;
 
@@ -99,15 +102,32 @@ class Board {
 
   bool inside(int r, int c) => r >= 0 && c >= 0 && r < rows && c < cols;
 
+  /// A cell cut out of the board.
+  bool isHole(int r, int c) => inside(r, c) && r < cut[c];
+
+  /// A cell that can hold a block or furniture.
+  bool usable(int r, int c) => inside(r, c) && r >= cut[c];
+
   Tile? tile(int r, int c) => inside(r, c) ? _tiles[r * cols + c] : null;
   Piece? piece(int r, int c) => inside(r, c) ? _pieceAt[r * cols + c] : null;
   bool isEmpty(int r, int c) =>
-      inside(r, c) && _tiles[r * cols + c] == null && _pieceAt[r * cols + c] == null;
+      usable(r, c) && _tiles[r * cols + c] == null && _pieceAt[r * cols + c] == null;
 
   void setTile(int r, int c, Tile? t) => _tiles[r * cols + c] = t;
 
   Tile newTile(int color, [Special s = Special.none]) => Tile(nextId++, color, s);
-  Tile newBox(int hp) => Tile.box(nextId++, hp);
+
+  /// Hits the box (cage) on this cell can still take; 0 = no box.
+  int cage(int r, int c) => inside(r, c) ? _cage[r * cols + c] : 0;
+  bool caged(int r, int c) => cage(r, c) > 0;
+  void setCage(int r, int c, int hp) => _cage[r * cols + c] = hp;
+
+  /// Every box, as (row, col, hits left).
+  Iterable<(int, int, int)> get cages sync* {
+    for (var i = 0; i < _cage.length; i++) {
+      if (_cage[i] > 0) yield (i ~/ cols, i % cols, _cage[i]);
+    }
+  }
 
   void addPiece(Piece p) {
     pieces.add(p);
@@ -135,10 +155,11 @@ class Board {
 
   /// A deep copy (for trying moves out).
   Board copy() {
-    final b = Board(cols, rows)..nextId = nextId;
+    final b = Board(cols, rows, cut: cut)..nextId = nextId;
     for (var i = 0; i < _tiles.length; i++) {
       final t = _tiles[i];
-      if (t != null) b._tiles[i] = Tile(t.id, t.color, t.special, t.hp);
+      if (t != null) b._tiles[i] = Tile(t.id, t.color, t.special);
+      b._cage[i] = _cage[i];
     }
     for (final p in pieces) {
       b.addPiece(p.copy());
@@ -168,7 +189,7 @@ class Board {
   }
 
   /// Text picture of the board for tests: digits are colours, letters are
-  /// furniture pieces, '.' is empty.
+  /// furniture pieces, '.' is empty, ' ' is a hole. Boxes are not shown.
   String dump() {
     final b = StringBuffer();
     for (var r = 0; r < rows; r++) {
@@ -177,10 +198,10 @@ class Board {
         final t = tile(r, c);
         b.write(p != null
             ? String.fromCharCode(65 + p.id % 26)
-            : t == null
-                ? '.'
-                : t.isBox
-                    ? '#'
+            : isHole(r, c)
+                ? ' '
+                : t == null
+                    ? '.'
                     : '${t.color}');
       }
       b.writeln();

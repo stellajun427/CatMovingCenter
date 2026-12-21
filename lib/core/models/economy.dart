@@ -160,6 +160,12 @@ class Economy {
 
   static const punchPrice = 10;
   static const punchBundle = (5, 45);
+
+  /// 냥냥펀치 can also be bought one at a time for gold, up to
+  /// [punchGoldPerDay] a day (the count starts over at local midnight);
+  /// after that only diamonds.
+  static const punchGoldPrice = 300;
+  static const punchGoldPerDay = 5;
   static const punchesPerStage = 3;
   static const startPunches = 3;
 

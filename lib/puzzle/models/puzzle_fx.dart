@@ -27,6 +27,10 @@ enum PuzzleResult { none, cleared, failed }
 /// A block popping (short animation where it was).
 class PopFx {
   PopFx(this.color, this.special, this.row, this.col, {this.crushed = false});
+
+  /// [color] of a box breaking (drawn as wood).
+  static const box = -1;
+
   final int color;
   final Special special;
   final int row;

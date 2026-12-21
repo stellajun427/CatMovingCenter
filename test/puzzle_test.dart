@@ -11,11 +11,7 @@ Board fromRows(List<String> rows) {
   for (var r = 0; r < rows.length; r++) {
     for (var c = 0; c < rows[r].length; c++) {
       final ch = rows[r][c];
-      if (ch == '#') {
-        b.setTile(r, c, b.newBox(1));
-      } else if (ch == '%') {
-        b.setTile(r, c, b.newBox(2));
-      } else if (ch != '.') {
+      if (ch != '.') {
         b.setTile(r, c, b.newTile(int.parse(ch)));
       }
     }
@@ -74,7 +70,7 @@ void main() {
   check(p.bottom == bf.collectRow, 'piece stops on the guide line (${p.bottom})');
   check(svc.collectable(bf).single == p, 'collectable');
   final under = svc.collect(bf, p);
-  check(under.length == 2 && bf.pieces.isEmpty, 'collected with bottom row');
+  check(under.removed.length == 2 && bf.pieces.isEmpty, 'collected with bottom row');
   svc.gravity(bf);
   svc.refill(bf, 5);
   check(bf.allTiles.length == 20, 'board full again');
@@ -162,7 +158,7 @@ void main() {
     final b = fromRows([
       '01234',
       '14340',
-      '24401',
+      '24301',
       '34012',
     ]);
     plantAt(b);
@@ -181,7 +177,7 @@ void main() {
       '01234',
       '12340',
       '44401',
-      '34012',
+      '31012',
     ]);
     final p = plantAt(b);
     final m = svc.findMatches(b);
@@ -193,7 +189,7 @@ void main() {
     expect(p.row, 1);
   });
 
-  test('an L or T shape makes a bomb that clears its whole colour', () {
+  test('an L or T shape (5 blocks) makes a 3x3 bomb', () {
     final svc = PuzzleService(random: math.Random(2));
     final b = fromRows([
       '0120',
@@ -202,27 +198,26 @@ void main() {
       '1213',
     ]);
     final m = svc.findMatches(b);
-    expect(m.spawns.values.single, Special.colorBomb);
-    svc.clear(b, m);
-    final at = m.spawns.keys.single;
-    final bomb = b.tile(at.$1, at.$2)!;
-    expect(bomb.special, Special.colorBomb);
-    expect(bomb.color, 0);
-    // The colour-0 block left over in the top right goes when the bomb does.
-    expect(b.tile(0, 3)?.color, 0);
-    final res = svc.clear(b, MatchResult({at}, {}));
-    expect(res.blasts.single.special, Special.colorBomb);
-    for (final (t, _, _) in b.allTiles) {
-      expect(t.color, isNot(0));
-    }
+    expect(m.spawns.values.single, Special.bomb);
+    // The bomb appears where the two lines cross.
+    expect(m.spawns.keys.single, (2, 0));
   });
 
-  test('five in a row still makes a 3x3 bomb and four a line', () {
+  test('five in a straight line makes the rainbow block, four a line', () {
     final svc = PuzzleService(random: math.Random(2));
     final b5 = fromRows(['00000', '12341', '23412']);
-    expect(svc.findMatches(b5).spawns.values.single, Special.bomb);
+    expect(svc.findMatches(b5).spawns.values.single, Special.colorBomb);
     final b4 = fromRows(['0000', '1234', '2341']);
     expect(svc.findMatches(b4).spawns.values.single, Special.lineV);
+    // A rainbow block clears every block of its colour.
+    final rb = fromRows(['0120', '1201', '2012']);
+    rb.tile(1, 1)!.special = Special.colorBomb;
+    rb.tile(1, 1)!.color = 0;
+    final res = svc.clear(rb, MatchResult({(1, 1)}, {}));
+    expect(res.blasts.single.special, Special.colorBomb);
+    for (final (t, _, _) in rb.allTiles) {
+      expect(t.color, isNot(0));
+    }
   });
 
   test('bombs never break furniture', () {
@@ -239,50 +234,64 @@ void main() {
     expect(c.pieces, contains(q));
   });
 
-  test('boxes break only from matches next to them', () {
+  test('boxes hold a block and break from matches on or next to them', () {
     final svc = PuzzleService(random: math.Random(5));
     final b = fromRows([
       '12341',
-      '0#034',
+      '00034',
       '23412',
     ]);
-    // Boxes cannot be swapped or matched.
-    expect(svc.canSwapCells(b, (1, 0), (1, 1)), isFalse);
-    expect(svc.matchAt(b, 1, 1), isFalse);
-    // Clearing the blocks on either side counts as one hit.
-    final m = MatchResult({(1, 0), (1, 2)}, {});
+    b.setCage(1, 1, 1);
+    // The block inside can't be swapped, but it still counts in a match.
+    expect(svc.canSwapCells(b, (1, 1), (0, 1)), isFalse);
+    expect(svc.matchAt(b, 1, 1), isTrue);
+    final inside = b.tile(1, 1)!.id;
+    final m = svc.findMatches(b);
+    expect(m.cells, containsAll([(1, 0), (1, 1), (1, 2)]));
     final res = svc.clear(b, m);
-    expect(b.tile(1, 1), isNull, reason: 'a 1-hit box breaks');
-    expect(res.removed.any((r) => r.tile.isBox), isTrue);
+    expect(b.cage(1, 1), 0, reason: 'a 1-hit box breaks');
+    expect(b.tile(1, 1)?.id, inside, reason: 'the block inside stays and is free now');
+    expect(res.cageHits.single.broke, isTrue);
+    expect(b.tile(1, 0), isNull);
 
     final tough = fromRows([
       '12341',
-      '2%234',
-      '23412',
+      '23234',
+      '34412',
     ]);
+    tough.setCage(1, 1, 2);
     final r1 = svc.clear(tough, MatchResult({(0, 1)}, {}));
-    expect(tough.tile(1, 1)?.hp, 1, reason: 'a 2-hit box takes one hit');
-    expect(r1.boxHits.single.tile.isBox, isTrue);
+    expect(tough.cage(1, 1), 1, reason: 'a 2-hit box takes one hit');
+    expect(r1.cageHits.single.hpLeft, 1);
     // Two cleared neighbours in one clear still count as one hit.
     tough.setTile(0, 1, tough.newTile(3));
     svc.clear(tough, MatchResult({(1, 0), (1, 2)}, {}));
-    expect(tough.tile(1, 1), isNull);
+    expect(tough.cage(1, 1), 0);
 
-    // Blasts do not hit boxes directly.
-    final far = fromRows(['12341', '23#12', '34123', '41234']);
-    far.tile(3, 0)!.special = Special.lineH;
-    svc.clear(far, MatchResult({(3, 0)}, {}));
-    expect(far.tile(1, 2)?.isBox, isTrue);
+    // A line blast through the box hits it once; the block stays.
+    final far = fromRows(['12341', '23412', '34123', '41234']);
+    far.setCage(1, 2, 2);
+    far.tile(1, 0)!.special = Special.lineH;
+    final id = far.tile(1, 2)!.id;
+    svc.clear(far, MatchResult({(1, 0)}, {}));
+    expect(far.cage(1, 2), 1);
+    expect(far.tile(1, 2)?.id, id);
   });
 
-  test('boxes fall with gravity and new boards keep a move', () {
+  test('blocks fall through boxes and new boards keep a move', () {
     final svc = PuzzleService(random: math.Random(6));
-    final b = fromRows(['#12', '.34', '.21']);
+    final b = fromRows(['412', '134', '.21']);
+    b.setCage(1, 0, 1);
+    final top = b.tile(0, 0)!.id;
+    final inside = b.tile(1, 0)!.id;
     svc.gravity(b);
-    expect(b.tile(2, 0)?.isBox, isTrue);
+    // The caged block dropped out; the one above dropped in.
+    expect(b.tile(2, 0)?.id, inside);
+    expect(b.tile(1, 0)?.id, top);
+    expect(b.cage(1, 0), 1, reason: 'the box stays on its cell');
     final g = svc.generate(7, 9, 5);
-    svc.placeBoxes(g, 6, 2, 5);
-    expect(g.allTiles.where((x) => x.$1.isBox).length, 6);
+    svc.placeCages(g, [(2, 1, 1), (3, 3, 2), (4, 5, 1), (5, 2, 2), (6, 4, 1), (6, 0, 1)], 5);
+    expect(g.cages.length, 6);
     expect(svc.hasMove(g), isTrue);
     expect(svc.findMatches(g).isEmpty, isTrue);
   });

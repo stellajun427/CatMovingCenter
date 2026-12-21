@@ -99,10 +99,10 @@ void main() {
     }
   });
 
-  test('boxes start at stage 7 and need two hits from stage 10', () {
+  test('boxes start at stage 7; 2-hit boxes only in stages 16-24', () {
     for (final st in StageDef.all) {
       expect(st.boxes > 0, st.number >= 7, reason: 'stage ${st.number}');
-      expect(st.boxHp, st.number >= 10 ? 2 : 1);
+      expect(st.toughBoxes > 0, st.number >= 16, reason: 'stage ${st.number}');
     }
   });
 }

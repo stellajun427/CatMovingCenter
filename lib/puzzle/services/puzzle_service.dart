@@ -30,12 +30,22 @@ class Blast {
   final int col;
 }
 
+/// A box (cage) that took a hit: where it is and the hits it has left
+/// (0 = it broke and the block inside is free).
+class CageHit {
+  CageHit(this.row, this.col, this.hpLeft);
+  final int row;
+  final int col;
+  final int hpLeft;
+  bool get broke => hpLeft <= 0;
+}
+
 class ClearResult {
   final List<Removed> removed = [];
   final List<Blast> blasts = [];
 
-  /// Boxes that took a hit but are still standing (for a shake).
-  final List<Removed> boxHits = [];
+  /// Boxes that took a hit (one per clear at most).
+  final List<CageHit> cageHits = [];
 }
 
 /// A new block that drops in from above the board.
@@ -58,12 +68,13 @@ class PuzzleService {
   // ---------------------------------------------------------------- setup
 
   /// A full board of blocks with no ready-made matches and at least one move.
-  Board generate(int cols, int rows, int colors) {
-    final b = Board(cols, rows);
+  /// [cut] cuts holes off the top of columns (see [Board.cut]).
+  Board generate(int cols, int rows, int colors, {List<int>? cut}) {
+    final b = Board(cols, rows, cut: cut);
     for (var tries = 0; tries < 50; tries++) {
       for (var r = 0; r < rows; r++) {
         for (var c = 0; c < cols; c++) {
-          b.setTile(r, c, b.newTile(_safeColor(b, r, c, colors)));
+          if (b.usable(r, c)) b.setTile(r, c, b.newTile(_safeColor(b, r, c, colors)));
         }
       }
       if (hasMove(b)) break;
@@ -94,20 +105,19 @@ class PuzzleService {
     if (!adjacent(a, c)) return false;
     final ta = b.tile(a.$1, a.$2);
     final tc = b.tile(c.$1, c.$2);
-    return ta != null && tc != null && !ta.isBox && !tc.isBox;
+    // A block inside a box can't be moved.
+    return ta != null &&
+        tc != null &&
+        !b.caged(a.$1, a.$2) &&
+        !b.caged(c.$1, c.$2);
   }
 
-  /// Puts [count] boxes with [hp] hits on random blocks in the middle of
-  /// the board, keeping at least one move.
-  void placeBoxes(Board b, int count, int hp, int colors) {
-    if (count <= 0) return;
-    final spots = [
-      for (var r = 2; r <= b.rows - 3; r++)
-        for (var c = 0; c < b.cols; c++)
-          if (b.tile(r, c) != null && !b.tile(r, c)!.isBox) (r, c),
-    ]..shuffle(rng);
-    for (final (r, c) in spots.take(count)) {
-      b.setTile(r, c, b.newBox(hp));
+  /// Puts the stage's boxes (row, col, hits) on the board, keeping at
+  /// least one move.
+  void placeCages(Board b, List<(int, int, int)> cages, int colors) {
+    if (cages.isEmpty) return;
+    for (final (r, c, hp) in cages) {
+      if (b.usable(r, c)) b.setCage(r, c, hp);
     }
     if (!hasMove(b)) shuffle(b, colors);
   }
@@ -122,7 +132,7 @@ class PuzzleService {
   /// Does the block at (r, c) sit in a line of 3 or more?
   bool matchAt(Board b, int r, int c) {
     final t = b.tile(r, c);
-    if (t == null || t.isBox) return false;
+    if (t == null) return false;
     int run(int dr, int dc) {
       var n = 0;
       var rr = r + dr, cc = c + dc;
@@ -163,10 +173,7 @@ class PuzzleService {
   /// Mixes the colours of the blocks (furniture stays put) until there is a
   /// move and no ready-made match.
   void shuffle(Board b, int colors) {
-    final cells = [
-      for (final (t, r, c) in b.allTiles)
-        if (!t.isBox) (r, c),
-    ];
+    final cells = [for (final (_, r, c) in b.allTiles) (r, c)];
     for (var tries = 0; tries < 200; tries++) {
       final cs = [for (final (r, c) in cells) b.tile(r, c)!.color]..shuffle(rng);
       for (var i = 0; i < cells.length; i++) {
@@ -185,15 +192,22 @@ class PuzzleService {
 
   // -------------------------------------------------------------- matches
 
-  /// Every line of 3+ on the board. [swapped] cells are preferred as the
-  /// place where a special block is made.
+  /// Every line of 3+ on the board, together with every block of the same
+  /// colour connected to it (a T, an L, a 1x3 with a 1x2 stuck to it ... all
+  /// burst at once). [swapped] cells are preferred as the place where a
+  /// special block is made.
+  ///
+  /// Special block made by each burst, best first:
+  /// - 5 or more in a straight line: [Special.colorBomb] (rainbow)
+  /// - 4 in a straight line: [Special.lineH] / [Special.lineV]
+  /// - 5 or more blocks in the burst: [Special.bomb] (3x3)
   MatchResult findMatches(Board b, {Set<Cell> swapped = const {}}) {
     final runs = <(List<Cell>, bool)>[]; // (cells, horizontal)
     for (var r = 0; r < b.rows; r++) {
       var c = 0;
       while (c < b.cols) {
         final t = b.tile(r, c);
-        if (t == null || t.isBox) {
+        if (t == null) {
           c++;
           continue;
         }
@@ -209,7 +223,7 @@ class PuzzleService {
       var r = 0;
       while (r < b.rows) {
         final t = b.tile(r, c);
-        if (t == null || t.isBox) {
+        if (t == null) {
           r++;
           continue;
         }
@@ -225,47 +239,63 @@ class PuzzleService {
     final spawns = <Cell, Special>{};
     if (runs.isEmpty) return MatchResult(cells, spawns);
 
-    // Group runs that share a cell (L and T shapes).
-    final group = List.generate(runs.length, (i) => i);
-    int find(int i) => group[i] == i ? i : (group[i] = find(group[i]));
-    for (var i = 0; i < runs.length; i++) {
-      for (var j = i + 1; j < runs.length; j++) {
-        if (runs[i].$1.any(runs[j].$1.contains)) group[find(i)] = find(j);
+    // Each burst: the blocks of one colour connected to a line of 3+.
+    final burstOf = <Cell, int>{};
+    final bursts = <Set<Cell>>[];
+    for (final (run, _) in runs) {
+      final start = run.first;
+      if (burstOf.containsKey(start)) continue;
+      final color = b.tile(start.$1, start.$2)!.color;
+      final burst = <Cell>{start};
+      final todo = [start];
+      while (todo.isNotEmpty) {
+        final (r, c) = todo.removeLast();
+        for (final n in [(r, c - 1), (r, c + 1), (r - 1, c), (r + 1, c)]) {
+          if (b.tile(n.$1, n.$2)?.color == color && burst.add(n)) todo.add(n);
+        }
       }
+      for (final x in burst) {
+        burstOf[x] = bursts.length;
+      }
+      bursts.add(burst);
     }
-    final groups = <int, List<(List<Cell>, bool)>>{};
-    for (var i = 0; i < runs.length; i++) {
-      groups.putIfAbsent(find(i), () => []).add(runs[i]);
-    }
-    for (final g in groups.values) {
-      final gc = <Cell>{for (final run in g) ...run.$1};
-      cells.addAll(gc);
-      final longest = g.reduce((a, b) => a.$1.length >= b.$1.length ? a : b);
-      final hasH = g.any((x) => x.$2);
-      final hasV = g.any((x) => !x.$2);
+    for (var i = 0; i < bursts.length; i++) {
+      final burst = bursts[i];
+      cells.addAll(burst);
+      final lines = [for (final run in runs) if (burstOf[run.$1.first] == i) run];
+      final longest = lines.reduce((a, z) => a.$1.length >= z.$1.length ? a : z);
       Special make = Special.none;
-      if (hasH && hasV) {
-        // An L or T shape: a bomb that clears its whole colour.
+      if (longest.$1.length >= 5) {
         make = Special.colorBomb;
-      } else if (longest.$1.length >= 5) {
-        make = Special.bomb;
       } else if (longest.$1.length == 4) {
         // A horizontal 4 makes a block that clears its column, and the other
         // way round.
         make = longest.$2 ? Special.lineV : Special.lineH;
+      } else if (burst.length >= 5) {
+        make = Special.bomb;
       }
       if (make == Special.none) continue;
-      Cell at = gc.firstWhere(swapped.contains,
-          orElse: () => longest.$1[longest.$1.length ~/ 2]);
-      if (hasH && hasV && !swapped.contains(at)) {
-        // The corner of an L or T.
-        final h = g.firstWhere((x) => x.$2).$1;
-        final v = g.firstWhere((x) => !x.$2).$1;
-        at = h.firstWhere(v.contains, orElse: () => at);
+      // Where the special block appears: the swapped block, else the middle
+      // of the longest line (for a bomb, where two lines cross), else any
+      // free block of the burst. Never inside a box or on another special.
+      final crossing = [
+        for (final x in burst)
+          if (lines.where((l) => l.$1.contains(x)).length >= 2) x,
+      ];
+      final mid = longest.$1[longest.$1.length ~/ 2];
+      final order = <Cell>[
+        ...burst.where(swapped.contains),
+        if (make == Special.bomb) ...crossing,
+        mid,
+        ...longest.$1,
+        ...burst,
+      ];
+      for (final at in order) {
+        if (b.caged(at.$1, at.$2)) continue;
+        if (b.tile(at.$1, at.$2)?.special != Special.none) continue;
+        spawns[at] = make;
+        break;
       }
-      // Don't turn a special block into another one.
-      if (b.tile(at.$1, at.$2)?.special != Special.none) continue;
-      spawns[at] = make;
     }
     return MatchResult(cells, spawns);
   }
@@ -273,18 +303,26 @@ class PuzzleService {
   /// Removes matched blocks; special blocks that are removed go off and
   /// take more blocks with them. Furniture is never hit, and a block under
   /// furniture breaks only like any other block (matched or blasted).
-  /// Boxes next to any cleared block take one hit.
+  ///
+  /// Boxes take one hit per clear when the block inside is matched or
+  /// blasted, or a block next to them is cleared. The block inside a box
+  /// stays until the box breaks.
   ClearResult clear(Board b, MatchResult m) {
     final out = ClearResult();
     final queue = [...m.cells];
     final done = <Cell>{};
     final cleared = <Cell>{};
+    final hit = <Cell>{};
     while (queue.isNotEmpty) {
       final cell = queue.removeLast();
       if (!done.add(cell)) continue;
       final (r, c) = cell;
       final t = b.tile(r, c);
-      if (t == null || t.isBox) continue;
+      if (t == null) continue;
+      if (b.caged(r, c)) {
+        hit.add(cell);
+        continue;
+      }
       cleared.add(cell);
       if (m.spawns.containsKey(cell)) continue; // becomes a special block
       if (t.special != Special.none) {
@@ -297,24 +335,21 @@ class PuzzleService {
     for (final e in m.spawns.entries) {
       b.tile(e.key.$1, e.key.$2)?.special = e.value;
     }
-    // Each box next to a cleared block takes one hit per clear.
-    final hit = <Cell>{};
     for (final (r, c) in cleared) {
       for (final n in [(r, c - 1), (r, c + 1), (r + 1, c), (r - 1, c)]) {
-        if (b.tile(n.$1, n.$2)?.isBox ?? false) hit.add(n);
+        if (b.caged(n.$1, n.$2) && b.piece(n.$1, n.$2) == null) hit.add(n);
       }
     }
     for (final (r, c) in hit) {
-      final box = b.tile(r, c)!;
-      box.hp--;
-      if (box.hp <= 0) {
-        out.removed.add(Removed(box, r, c));
-        b.setTile(r, c, null);
-      } else {
-        out.boxHits.add(Removed(box, r, c));
-      }
+      _hitCage(b, r, c, out);
     }
     return out;
+  }
+
+  void _hitCage(Board b, int r, int c, ClearResult out) {
+    final hp = b.cage(r, c) - 1;
+    b.setCage(r, c, hp < 0 ? 0 : hp);
+    out.cageHits.add(CageHit(r, c, hp));
   }
 
   /// 냥냥펀치: breaks the block at ([r], [c]). A special block goes off, a
@@ -324,15 +359,9 @@ class PuzzleService {
     if (b.piece(r, c) != null) return null;
     final t = b.tile(r, c);
     if (t == null) return null;
-    if (t.isBox) {
+    if (b.caged(r, c)) {
       final out = ClearResult();
-      t.hp--;
-      if (t.hp <= 0) {
-        out.removed.add(Removed(t, r, c));
-        b.setTile(r, c, null);
-      } else {
-        out.boxHits.add(Removed(t, r, c));
-      }
+      _hitCage(b, r, c, out);
       return out;
     }
     return clear(b, MatchResult({(r, c)}, const {}));
@@ -357,7 +386,7 @@ class PuzzleService {
       case Special.colorBomb:
         final color = b.tile(r, c)?.color;
         for (final (t, y, x) in b.allTiles) {
-          if (!t.isBox && t.color == color) yield (y, x);
+          if (t.color == color) yield (y, x);
         }
       case Special.none:
         break;
@@ -419,15 +448,17 @@ class PuzzleService {
     return fell;
   }
 
-  /// Fills empty cells reachable from the top with new blocks.
+  /// Fills empty cells reachable from the top with new blocks. In a column
+  /// with holes on top, new blocks come in at the first cell under them.
   List<Spawned> refill(Board b, int colors) {
     final out = <Spawned>[];
     for (var c = 0; c < b.cols; c++) {
-      var k = 0;
+      final top = b.cut[c];
+      var k = top;
       while (k < b.rows && b.isEmpty(k, c)) {
         k++;
       }
-      for (var r = 0; r < k; r++) {
+      for (var r = top; r < k; r++) {
         final t = b.newTile(rng.nextInt(colors));
         b.setTile(r, c, t);
         out.add(Spawned(t, r, c, (r - k).toDouble()));
@@ -442,20 +473,13 @@ class PuzzleService {
   List<Piece> collectable(Board b) =>
       b.pieces.where((p) => p.bottom >= b.collectRow).toList();
 
-  /// Takes the furniture off the board, together with the row of blocks
-  /// under it. Returns the removed blocks.
-  List<Removed> collect(Board b, Piece p) {
+  /// Takes the furniture off the board. The blocks in the bottom row under
+  /// it break as if they were matched: a special block there goes off, and
+  /// boxes next to them take a hit.
+  ClearResult collect(Board b, Piece p) {
     b.removePiece(p);
-    final out = <Removed>[];
     final r = b.rows - 1;
-    for (var c = p.col; c < p.col + p.w; c++) {
-      final t = b.tile(r, c);
-      if (t != null) {
-        out.add(Removed(t, r, c));
-        b.setTile(r, c, null);
-      }
-    }
-    return out;
+    return clear(b, MatchResult({for (var c = p.col; c < p.col + p.w; c++) (r, c)}, const {}));
   }
 
   /// Drops a new piece of furniture in at the top, pushing out the blocks
@@ -468,18 +492,26 @@ class PuzzleService {
     bool clear(int c, int rows) {
       for (var r = 0; r < rows && r < b.rows; r++) {
         for (var x = c; x < c + pw; x++) {
-          if (b.piece(r, x) != null) return false;
+          if (b.piece(r, x) != null || b.isHole(r, x)) return false;
         }
       }
       return true;
     }
 
-    bool freeColumns(int c) => b.pieces
-        .every((p) => c + pw <= p.col || c >= p.col + p.w);
+    bool freeColumns(int c, {bool skipJunk = false}) => b.pieces.every((p) =>
+        (skipJunk && p.isJunk) || c + pw <= p.col || c >= p.col + p.w);
     var options = [
       for (var c = 0; c <= b.cols - pw; c++)
         if (clear(c, ph + 1) && freeColumns(c)) c,
     ];
+    // Furniture may come in above an obstacle when there is no other room,
+    // so an obstacle never holds up the next piece for long.
+    if (options.isEmpty && junk == null) {
+      options = [
+        for (var c = 0; c <= b.cols - pw; c++)
+          if (clear(c, ph + 1) && freeColumns(c, skipJunk: true)) c,
+      ];
+    }
     if (options.isEmpty) return null;
     final col = options[rng.nextInt(options.length)];
     final removed = <Removed>[];

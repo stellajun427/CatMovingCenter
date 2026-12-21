@@ -325,7 +325,7 @@ class _StageDetail extends StatelessWidget {
           ],
           const SizedBox(height: 10),
           Text(
-            '가구는 블럭 사이로 떨어져요. 빨간 점선까지 내려오면 밑에 깔린 블럭과 함께 획득!\n'
+            '가구는 블럭 사이로 떨어져요. 빨간 점선까지 내려오면 획득! 밑에 깔린 블럭도 함께 터져요.\n'
             '시간 안에 3개를 못 모으면 실패하고 모은 가구도 사라져요.'
             '${stage.hasObstacles ? '\n회색 상자는 장애물이에요. 내려보내도 아무것도 얻지 못해요.' : ''}',
             textAlign: TextAlign.center,
@@ -334,12 +334,18 @@ class _StageDetail extends StatelessWidget {
           if (stage.boxes > 0) ...[
             const SizedBox(height: 4),
             Text(
-              stage.boxHp > 1
-                  ? '나무 상자 ${stage.boxes}개: 옆에서 블럭을 두 번 터뜨려야 부서져요.'
-                  : '나무 상자 ${stage.boxes}개: 옆에서 블럭을 터뜨리면 부서져요.',
+              stage.toughBoxes > 0
+                  ? '상자 ${stage.boxes}개 · 2번 상자 ${stage.toughBoxes}개'
+                  : '상자 ${stage.boxes}개',
               key: const ValueKey('stage-boxes'),
               textAlign: TextAlign.center,
               style: gameText(12, color: Palette.text, weight: FontWeight.w900),
+            ),
+            Text(
+              '상자 속 블럭은 옮길 수 없어요. 그 블럭이나 옆 블럭을 터뜨리면 상자가 부서져요.'
+              '${stage.toughBoxes > 0 ? ' 2번 상자는 두 번 맞아야 부서져요.' : ''}',
+              textAlign: TextAlign.center,
+              style: gameText(11.5, color: Palette.textSoft),
             ),
           ],
           if (cleared) ...[

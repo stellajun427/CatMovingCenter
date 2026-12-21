@@ -130,6 +130,10 @@ class SaveData {
   String? callDay;
   int callsToday = 0;
 
+  /// Day the gold 냥냥펀치 count belongs to, and how many were bought.
+  String? punchGoldDay;
+  int punchGoldToday = 0;
+
   /// A new game: a rug and a cushion set out, and one cheese tabby at home.
   factory SaveData.fresh(String today) {
     final s = SaveData();
@@ -176,6 +180,8 @@ class SaveData {
         'punches': punches,
         'callDay': callDay,
         'callsToday': callsToday,
+        'punchGoldDay': punchGoldDay,
+        'punchGoldToday': punchGoldToday,
         'offers': {
           for (final e in offers.entries)
             '${e.key}': [for (final k in e.value) k.name],
@@ -227,6 +233,8 @@ class SaveData {
     s.punches = (j['punches'] as num?)?.toInt() ?? Economy.startPunches;
     s.callDay = j['callDay'] as String?;
     s.callsToday = (j['callsToday'] as num?)?.toInt() ?? 0;
+    s.punchGoldDay = j['punchGoldDay'] as String?;
+    s.punchGoldToday = (j['punchGoldToday'] as num?)?.toInt() ?? 0;
     // Never more cats in the house than fit.
     var inHouse = 0;
     for (final c in s.cats) {

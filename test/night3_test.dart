@@ -18,10 +18,9 @@ import 'puzzle_play_test.dart' show play;
 
 void main() {
   group('time limits', () {
-    test('stages 1-4 have 90s, 5-8 80s, 9-24 75s', () {
+    test('every stage has 60 seconds', () {
       for (final st in StageDef.all) {
-        final want = st.number <= 4 ? 90 : (st.number <= 8 ? 80 : 75);
-        expect(st.seconds, want, reason: 'stage ${st.number}');
+        expect(st.seconds, 60, reason: 'stage ${st.number}');
       }
     });
   });
@@ -271,20 +270,12 @@ void main() {
 
     test('a box takes one hit; no punches left asks to buy', () async {
       final (c, game) = await start();
-      Cell? box;
-      for (final (t, r, col) in c.board.allTiles) {
-        if (t.isBox) box = (r, col);
-      }
-      expect(box, isNotNull);
-      final hp = c.board.tile(box!.$1, box.$2)!.hp;
+      final (br, bc, hp) = c.board.cages.first;
+      final inside = c.board.tile(br, bc)!.id;
       c.togglePunch();
-      c.tapCell(box);
-      final after = c.board.tile(box.$1, box.$2);
-      if (hp > 1) {
-        expect(after!.hp, hp - 1);
-      } else {
-        expect(after, isNull);
-      }
+      c.tapCell((br, bc));
+      expect(c.board.cage(br, bc), hp - 1);
+      expect(c.board.tile(br, bc)?.id, inside, reason: 'the block inside stays');
       settle(c);
       game.save.punches = 0;
       expect(c.togglePunch(), isFalse, reason: 'page offers the shop');
@@ -300,7 +291,7 @@ void main() {
   for (var r = b.rows - 1; r >= 0; r--) {
     for (var c = 0; c < b.cols; c++) {
       final t = b.tile(r, c);
-      if (t != null && !t.isBox && b.piece(r, c) == null) return (r, c);
+      if (t != null && !b.caged(r, c) && b.piece(r, c) == null) return (r, c);
     }
   }
   throw StateError('no block');

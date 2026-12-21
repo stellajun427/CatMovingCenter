@@ -97,9 +97,14 @@ class BoardPainter extends CustomPainter {
     canvas.drawRRect(tray, _fill);
     for (var r = 0; r < b.rows; r++) {
       for (var col = 0; col < b.cols; col++) {
+        final rect = Rect.fromLTWH(l.rect.left + col * cell, l.rect.top + r * cell, cell, cell);
+        if (b.isHole(r, col)) {
+          _drawHole(canvas, rect);
+          continue;
+        }
         if ((r + col).isEven) continue;
         _fill.color = const Color(0xFFFBE6C8);
-        canvas.drawRect(Rect.fromLTWH(l.rect.left + col * cell, l.rect.top + r * cell, cell, cell), _fill);
+        canvas.drawRect(rect, _fill);
       }
     }
 
@@ -129,17 +134,19 @@ class BoardPainter extends CustomPainter {
       final o = c.offsets[t.id] ?? (0.0, 0.0);
       final rect = Rect.fromLTWH(
           l.rect.left + (col + o.$2) * cell, l.rect.top + (r + o.$1) * cell, cell, cell);
-      if (t.isBox) {
-        final shake = c.boxShake[t.id] ?? 0;
-        final dx = math.sin(shake * 60) * cell * 0.06 * (shake / 0.3);
-        _drawBox(canvas, rect.shift(Offset(dx, 0)).deflate(cell * 0.04), t.hp);
-        continue;
-      }
       final sel = c.selected == (r, col);
       _drawBlock(canvas, rect.deflate(cell * (sel ? 0.02 : 0.06)), t.color, t.special, sel);
     }
 
-    // Furniture boxes.
+    // Boxes: cages fixed to their cells, over the block inside.
+    for (final (r, col, hp) in b.cages) {
+      final shake = c.boxShake[r * b.cols + col] ?? 0;
+      final dx = math.sin(shake * 60) * cell * 0.06 * (shake / 0.3);
+      final rect = Rect.fromLTWH(l.rect.left + col * cell, l.rect.top + r * cell, cell, cell);
+      _drawBox(canvas, rect.shift(Offset(dx, 0)).deflate(cell * 0.03), hp);
+    }
+
+    // Furniture.
     for (final p in b.pieces) {
       final o = c.offsets[p.id] ?? (0.0, 0.0);
       final rect = Rect.fromLTWH(l.rect.left + p.col * cell,
@@ -297,36 +304,60 @@ class BoardPainter extends CustomPainter {
         _fill);
   }
 
-  /// A wooden crate. Boxes that need two hits have metal corners.
+  /// A cell cut out of the board: a sunken, striped patch with no block.
+  void _drawHole(Canvas canvas, Rect r) {
+    _fill.color = const Color(0xFFE2C9A6);
+    canvas.drawRect(r, _fill);
+    canvas.save();
+    canvas.clipRect(r);
+    _line
+      ..color = const Color(0xFFD4B892)
+      ..strokeWidth = r.width * 0.08;
+    for (var k = -1.0; k <= 1.0; k += 0.34) {
+      canvas.drawLine(Offset(r.left + r.width * k, r.bottom), Offset(r.left + r.width * (k + 1), r.top), _line);
+    }
+    canvas.restore();
+  }
+
+  /// A wooden crate holding the block on its cell: a frame with slats, so
+  /// the block shows through. A box that needs two hits has a second, darker
+  /// frame of planks and metal corners; after its first hit it looks like a
+  /// one-hit box.
   void _drawBox(Canvas canvas, Rect r, int hp) {
-    final rr = RRect.fromRectAndRadius(r, Radius.circular(r.width * 0.12));
-    _fill.color = BlockColors.woodDark;
-    canvas.drawRRect(rr.shift(Offset(0, r.height * 0.06)), _fill);
-    _fill.color = BlockColors.wood;
-    canvas.drawRRect(rr, _fill);
-    // Planks.
+    final rr = RRect.fromRectAndRadius(r, Radius.circular(r.width * 0.14));
+    final w = r.width;
+    // Slats over the block.
+    _line
+      ..color = BlockColors.wood
+      ..strokeWidth = w * 0.11;
+    for (final k in [0.36, 0.64]) {
+      canvas.drawLine(Offset(r.left + w * k, r.top + w * 0.1), Offset(r.left + w * k, r.bottom - w * 0.1), _line);
+    }
     _line
       ..color = BlockColors.woodDark
-      ..strokeWidth = math.max(1, r.width * 0.035);
-    for (final k in [1 / 3, 2 / 3]) {
-      final y = r.top + r.height * k;
-      canvas.drawLine(Offset(r.left + r.width * 0.08, y), Offset(r.right - r.width * 0.08, y), _line);
+      ..strokeWidth = math.max(1, w * 0.025);
+    for (final k in [0.36, 0.64]) {
+      canvas.drawLine(Offset(r.left + w * (k - 0.055), r.top + w * 0.1),
+          Offset(r.left + w * (k - 0.055), r.bottom - w * 0.1), _line);
     }
-    // Frame and cross brace.
-    final inner = r.deflate(r.width * 0.12);
+    // Frame.
+    final frame = rr.deflate(w * 0.06);
+    _line
+      ..color = hp >= 2 ? BlockColors.woodDark : BlockColors.wood
+      ..strokeWidth = w * (hp >= 2 ? 0.2 : 0.13);
+    canvas.drawRRect(frame, _line);
     _line
       ..color = BlockColors.woodLight
-      ..strokeWidth = r.width * 0.09;
-    canvas.drawRect(inner, _line);
-    canvas.drawLine(inner.bottomLeft, inner.topRight, _line);
-    _line
-      ..color = BlockColors.woodDark
-      ..strokeWidth = math.max(1, r.width * 0.025);
-    canvas.drawRect(inner.inflate(r.width * 0.045), _line);
-    canvas.drawRect(inner.deflate(r.width * 0.045), _line);
+      ..strokeWidth = math.max(1, w * 0.03);
+    canvas.drawRRect(frame.deflate(w * (hp >= 2 ? 0.07 : 0.04)), _line);
     if (hp >= 2) {
+      // A second frame of planks with nails, and metal corners.
+      _line
+        ..color = BlockColors.wood
+        ..strokeWidth = w * 0.07;
+      canvas.drawRRect(rr.deflate(w * 0.17), _line);
       _fill.color = const Color(0xFF9AA4AE);
-      final s = r.width * 0.2;
+      final s = w * 0.24;
       for (final p in [r.topLeft, r.topRight - Offset(s, 0), r.bottomLeft - Offset(0, s), r.bottomRight - Offset(s, s)]) {
         canvas.drawRRect(
             RRect.fromRectAndRadius(Rect.fromLTWH(p.dx, p.dy, s, s), Radius.circular(s * 0.3)), _fill);
@@ -343,7 +374,7 @@ class BoardPainter extends CustomPainter {
     }
     _line
       ..color = Palette.outline
-      ..strokeWidth = math.max(1.5, r.width * 0.045);
+      ..strokeWidth = math.max(1.5, w * 0.04);
     canvas.drawRRect(rr, _line);
   }
 

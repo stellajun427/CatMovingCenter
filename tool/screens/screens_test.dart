@@ -123,14 +123,14 @@ void main() {
 
     // Boxes and every kind of special block, to check how they look.
     final Board board = puzzle.c.board as Board;
-    board.setTile(4, 1, board.newBox(2));
-    board.setTile(4, 2, board.newBox(1));
-    board.setTile(5, 5, board.newBox(2));
+    board.setCage(4, 1, 2);
+    board.setCage(4, 2, 1);
+    board.setCage(5, 5, 2);
     final specials = [Special.colorBomb, Special.bomb, Special.lineH, Special.lineV];
     var i = 0;
-    for (final (t, r, _) in board.allTiles.toList()) {
+    for (final (t, r, c) in board.allTiles.toList()) {
       if (i >= specials.length) break;
-      if (r == 6 && !t.isBox) t.special = specials[i++];
+      if (r == 6 && !board.caged(r, c)) t.special = specials[i++];
     }
     puzzle.c.tick(1 / 30); // repaint
     await shot(tester, '13_puzzle_boxes');
@@ -194,5 +194,51 @@ void main() {
       puzzle.c.tick(1 / 30);
     }
     await shot(tester, '18_puzzle_obstacles');
+  });
+
+  testWidgets('stage 24: holes, 2-hit boxes and the quit question', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final game = GameController(runTimers: false, storage: StorageService.memory());
+    await tester.runAsync(game.initialize);
+    for (final k in FurnitureKind.values) {
+      game.save.counts[k] = (game.save.counts[k] ?? 0) + 1;
+    }
+    game.save.clearedStage = 24;
+
+    await tester.pumpWidget(CatMovingApp(animate: false, game: game));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('title-tap')));
+    await tester.pumpAndSettle();
+    for (final key in ['attendance-ok', 'arrival-ok']) {
+      if (find.byKey(ValueKey(key)).evaluate().isNotEmpty) {
+        await tester.tap(find.byKey(ValueKey(key)));
+        await tester.pumpAndSettle();
+      }
+    }
+    await tester.tap(find.byKey(const ValueKey('nav-move')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('stage-24')), 200);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('stage-24')));
+    await tester.pumpAndSettle();
+    await shot(tester, '19_stage24_detail');
+    await tester.tap(find.byKey(const ValueKey('stage-start')));
+    await tester.pumpAndSettle();
+    final puzzle = tester.state(find.byType(PuzzlePage)) as dynamic;
+    for (var i = 0; i < 30 * 3; i++) {
+      puzzle.c.tick(1 / 30);
+    }
+    await shot(tester, '20_puzzle_stage24');
+    // One 2-hit box after its first hit looks like a 1-hit box.
+    final Board board = puzzle.c.board as Board;
+    final (r, c, _) = board.cages.firstWhere((x) => x.$3 == 2);
+    board.setCage(r, c, 1);
+    await tester.tap(find.byKey(const ValueKey('pause')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('give-up')));
+    await tester.pumpAndSettle();
+    await shot(tester, '21_quit_confirm');
   });
 }

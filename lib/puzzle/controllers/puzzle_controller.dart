@@ -21,8 +21,9 @@ class PuzzleController extends ChangeNotifier {
     math.Random? random,
   })  : _service = PuzzleService(random: random),
         _rng = random ?? math.Random() {
-    board = _service.generate(cols, rows, stage.colors);
-    _service.placeBoxes(board, stage.boxes, stage.boxHp, stage.colors);
+    final layout = stage.layout;
+    board = _service.generate(cols, rows, stage.colors, cut: layout.cut);
+    _service.placeCages(board, layout.cages, stage.colors);
     timeLeft = stage.seconds.toDouble();
   }
 
@@ -31,6 +32,10 @@ class PuzzleController extends ChangeNotifier {
 
   /// Seconds before the clock starts.
   static const readySeconds = 1.8;
+
+  /// Only one piece of furniture is on the board at a time: the next one
+  /// drops this long after the last one is moved off.
+  static const nextPieceDelay = 1.0;
 
   final GameController game;
   final StageDef stage;
@@ -99,7 +104,8 @@ class PuzzleController extends ChangeNotifier {
   final List<CollectFx> lifts = [];
   final List<FloatText> floats = [];
 
-  /// Boxes that just took a hit, by tile id: time left on their shake.
+  /// Boxes that just took a hit, by cell (row * cols + col): time left on
+  /// their shake.
   final Map<int, double> boxShake = {};
 
   Cell? selected;
@@ -141,7 +147,7 @@ class PuzzleController extends ChangeNotifier {
         readyLeft -= dt;
         if (readyLeft <= 0) {
           _phase = PuzzlePhase.idle;
-          _spawnClock = stage.spawnEvery - 1.2; // first piece comes soon
+          _spawnClock = nextPieceDelay; // the first piece comes right away
           _junkClock = stage.obstacleEvery - 7; // first obstacle a bit later
         }
       case PuzzlePhase.idle:
@@ -322,9 +328,8 @@ class PuzzleController extends ChangeNotifier {
         floats.add(FloatText(
             p.isJunk ? '${p.junk!.label} 치움' : '${FurnitureInfo.of(p.kind).name} 획득!',
             p.row.toDouble(), p.col + p.w / 2));
-        for (final r in _service.collect(board, p)) {
-          pops.add(PopFx(r.tile.color, r.tile.special, r.row, r.col));
-        }
+        // The bottom-row blocks under it break as if matched.
+        _show(_service.collect(board, p));
         offsets.remove(p.id);
         if (p.isJunk) {
           // Obstacles give nothing.
@@ -335,6 +340,7 @@ class PuzzleController extends ChangeNotifier {
         } else {
           collected.add(p.kind);
         }
+        if (!p.isJunk) _spawnClock = 0; // the next piece comes a moment later
       }
       if (!_cleared && collected.length >= StageDef.goal) _clear();
       _needGravity = true;
@@ -344,16 +350,7 @@ class PuzzleController extends ChangeNotifier {
     final m = _service.findMatches(board, swapped: _swapped);
     _swapped = {};
     if (!m.isEmpty) {
-      final res = _service.clear(board, m);
-      for (final r in res.removed) {
-        pops.add(PopFx(r.tile.color, r.tile.special, r.row, r.col));
-      }
-      for (final b in res.blasts) {
-        blasts.add(BlastFx(b.special, b.row, b.col));
-      }
-      for (final h in res.boxHits) {
-        boxShake[h.tile.id] = 0.3;
-      }
+      _show(_service.clear(board, m));
       _combo++;
       if (_combo >= 2) {
         final (r, c) = m.cells.first;
@@ -371,6 +368,23 @@ class PuzzleController extends ChangeNotifier {
     }
     _phase = PuzzlePhase.idle;
     _idleTime = 0;
+  }
+
+  /// Pops, flashes and box shakes for a clear.
+  void _show(ClearResult res) {
+    for (final r in res.removed) {
+      pops.add(PopFx(r.tile.color, r.tile.special, r.row, r.col));
+    }
+    for (final b in res.blasts) {
+      blasts.add(BlastFx(b.special, b.row, b.col));
+    }
+    for (final h in res.cageHits) {
+      if (h.broke) {
+        pops.add(PopFx(PopFx.box, Special.none, h.row, h.col));
+      } else {
+        boxShake[h.row * cols + h.col] = 0.3;
+      }
+    }
   }
 
   void _fall() {
@@ -393,12 +407,13 @@ class PuzzleController extends ChangeNotifier {
   void _maybeSpawn(double dt) {
     final next = nextFurniture;
     if (next == null) return;
+    // One piece at a time: wait until the last one has been moved off.
+    if (board.pieces.any((p) => !p.isJunk)) {
+      _spawnClock = 0;
+      return;
+    }
     _spawnClock += dt;
-    final onBoard = board.pieces.where((p) => !p.isJunk).length;
-    final due = onBoard == 0
-        ? _spawnClock >= 2.5
-        : onBoard < 2 && _spawnClock >= stage.spawnEvery;
-    if (!due) return;
+    if (_spawnClock < nextPieceDelay) return;
     final spawned = _service.spawnPiece(board, next);
     if (spawned == null) return; // no room yet, try again next frame
     final (piece, removed) = spawned;
@@ -502,15 +517,7 @@ class PuzzleController extends ChangeNotifier {
     hint = null;
     _idleTime = 0;
     floats.add(FloatText('냥냥펀치!', r.toDouble(), c + 0.5));
-    for (final x in res.removed) {
-      pops.add(PopFx(x.tile.color, x.tile.special, x.row, x.col));
-    }
-    for (final b in res.blasts) {
-      blasts.add(BlastFx(b.special, b.row, b.col));
-    }
-    for (final h in res.boxHits) {
-      boxShake[h.tile.id] = 0.3;
-    }
+    _show(res);
     _swapped = {};
     _combo = 0;
     _needGravity = true;

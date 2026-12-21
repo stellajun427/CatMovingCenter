@@ -322,6 +322,12 @@ class GameController extends ChangeNotifier {
   bool buyPunches({bool bundle = false}) =>
       _done(_service.buyPunches(_save, bundle: bundle), saveNow: true);
 
+  /// 냥냥펀치 bought for gold today (at most [Economy.punchGoldPerDay]).
+  int get punchGoldBought => _service.punchGoldBought(_save, dayKey(_clock()));
+
+  bool buyPunchWithGold() =>
+      _done(_service.buyPunchWithGold(_save, dayKey(_clock())), saveNow: true);
+
   bool usePunch() => _done(_service.usePunch(_save), saveNow: true);
 
   // ------------------------------------------------------------ stages

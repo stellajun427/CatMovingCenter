@@ -301,6 +301,24 @@ class GameService {
     return true;
   }
 
+  /// 냥냥펀치 bought for gold today.
+  int punchGoldBought(SaveData s, String today) =>
+      s.punchGoldDay == today ? s.punchGoldToday : 0;
+
+  /// Buys one 냥냥펀치 for gold, up to [Economy.punchGoldPerDay] a day.
+  bool buyPunchWithGold(SaveData s, String today) {
+    if (punchGoldBought(s, today) >= Economy.punchGoldPerDay) return false;
+    if (s.gold < Economy.punchGoldPrice) return false;
+    if (s.punchGoldDay != today) {
+      s.punchGoldDay = today;
+      s.punchGoldToday = 0;
+    }
+    s.gold -= Economy.punchGoldPrice;
+    s.punchGoldToday++;
+    s.punches++;
+    return true;
+  }
+
   bool usePunch(SaveData s) {
     if (s.punches <= 0) return false;
     s.punches--;

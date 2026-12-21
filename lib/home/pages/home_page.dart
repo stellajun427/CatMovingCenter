@@ -575,6 +575,8 @@ class _FurnitureDetailCard extends StatelessWidget {
           _InfoLine(
               icon: Icons.auto_awesome_rounded,
               text: '높은 등급 고양이가 올 확률 조금 더 (+${detail.luck})'),
+          if (detail.level >= 1 && (detail.upgrading || next != null))
+            _UpgradePreview(kind: detail.kind, level: detail.level, upgrading: detail.upgrading),
           const SizedBox(height: 10),
           if (detail.upgrading) ...[
             _UpgradeTimer(left: detail.upgradeLeft!, target: detail.level + 1),
@@ -659,6 +661,43 @@ class _UpgradeTimer extends StatelessWidget {
             child: Text('$target성으로 강화 중 · ${formatLeft(left)} 남았어요',
                 style: gameText(13, weight: FontWeight.w900)),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// What the next star adds: the cat gold bonus and luck now and after.
+class _UpgradePreview extends StatelessWidget {
+  const _UpgradePreview({required this.kind, required this.level, required this.upgrading});
+  final FurnitureKind kind;
+  final int level;
+  final bool upgrading;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = (Economy.comfort(kind, level) * 5).round();
+    final then = (Economy.comfort(kind, level + 1) * 5).round();
+    final luckNow = Economy.luck(kind, level);
+    final luckThen = Economy.luck(kind, level + 1);
+    return Container(
+      key: const ValueKey('detail-upgrade-preview'),
+      margin: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF4D6),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Palette.yellowShadow, width: 1.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${upgrading ? '강화가 끝나면' : '강화하면'} 고양이 골드 +$now% → +$then%',
+            style: gameText(12.5, weight: FontWeight.w900),
+          ),
+          Text('높은 등급 고양이 확률 +$luckNow → +$luckThen',
+              style: gameText(11.5, color: Palette.textSoft)),
         ],
       ),
     );
