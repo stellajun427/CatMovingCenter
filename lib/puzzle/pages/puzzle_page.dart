@@ -653,8 +653,10 @@ class _PunchShop extends StatelessWidget {
           row('$n개', game.diamonds >= bundlePrice, _PunchBuy.bundle,
               const ValueKey('buy-punch-5')),
           const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
               Text('가진 골드 ', style: gameText(12.5, color: Palette.textSoft)),
               const CoinIcon(size: 14),
@@ -663,6 +665,7 @@ class _PunchShop extends StatelessWidget {
               const DiamondIcon(size: 14),
               Text(' ${game.diamonds}', style: gameText(12.5, weight: FontWeight.w900)),
             ],
+          ),
           ),
         ],
       ),
@@ -940,8 +943,10 @@ class _ClearCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
               const CoinIcon(size: 22),
               const SizedBox(width: 6),
