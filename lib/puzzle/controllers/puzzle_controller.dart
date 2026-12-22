@@ -465,7 +465,7 @@ class PuzzleController extends ChangeNotifier {
     for (final r in removed) {
       pops.add(PopFx(r.tile.color, r.tile.special, r.row, r.col, crushed: true));
     }
-    _setOffset(piece.id, -(piece.h + 0.5), 0, 6);
+    _setOffset(piece.id, -1.0, 0, 6);
     floats.add(FloatText('${FurnitureInfo.of(next).name} 등장!', 0.6, piece.col + piece.w / 2));
     hint = null;
     selected = null;
@@ -488,7 +488,7 @@ class PuzzleController extends ChangeNotifier {
     for (final r in removed) {
       pops.add(PopFx(r.tile.color, r.tile.special, r.row, r.col, crushed: true));
     }
-    _setOffset(piece.id, -(piece.h + 0.5), 0, 6);
+    _setOffset(piece.id, -1.0, 0, 6);
     floats.add(FloatText('${junk.label} 등장!', 0.6, piece.col + 0.5));
     hint = null;
     selected = null;

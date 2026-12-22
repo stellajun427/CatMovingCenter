@@ -75,6 +75,10 @@ class Cat {
   Point<int>? _perchCell;
   PlacedFurniture? _approachItem;
 
+  /// The furniture this cat is on or heading for. Only one cat at a time
+  /// may use a piece of furniture.
+  PlacedFurniture? get claimed => perch ?? _approachItem;
+
   // Jump / fall animation endpoints (screen space).
   Offset _from = Offset.zero;
   Offset _to = Offset.zero;
@@ -247,6 +251,7 @@ class Cat {
     PlacedFurniture? best;
     var bestDist = g.catSize * 0.75;
     for (final item in room.catSpots) {
+      if (isSpotTaken?.call(item) ?? false) continue;
       final d = (g.catSpotOf(item) - feet).distance;
       if (d < bestDist) {
         bestDist = d;

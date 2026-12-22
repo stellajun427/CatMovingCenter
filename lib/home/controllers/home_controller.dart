@@ -109,7 +109,7 @@ class HomeController extends ChangeNotifier {
         start: _freeSpot(),
       );
       cat.isSpotTaken = (item) =>
-          cats.any((o) => !identical(o, cat) && (o.perch == item || o.drawnOn == item));
+          cats.any((o) => !identical(o, cat) && (o.claimed == item || o.drawnOn == item));
       if (_geo != null) cat.update(0, _geo!, room);
       cats.add(cat);
     }
@@ -265,10 +265,25 @@ class HomeController extends ChangeNotifier {
       return true;
     }
     _statCatId = null;
-    if (editMode) selectedId = _furnitureAt(p)?.id;
+    final hit = _furnitureAt(p);
+    if (editMode) selectedId = hit?.id;
+    // Two taps on the same piece open its info and upgrade card.
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (hit != null && hit.id == _lastTapId && now - _lastTapAt <= doubleTapMillis) {
+      _lastTapId = null;
+      openDetail(hit.spec.kind);
+      return true;
+    }
+    _lastTapId = hit?.id;
+    _lastTapAt = now;
     notifyListeners();
     return false;
   }
+
+  /// Longest gap between the two taps of a double tap.
+  static const doubleTapMillis = 400;
+  int? _lastTapId;
+  int _lastTapAt = 0;
 
   /// Returns what was picked up, if anything.
   HomeDrag beginDrag(Offset p) {

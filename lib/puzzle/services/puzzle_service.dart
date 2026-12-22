@@ -482,9 +482,11 @@ class PuzzleService {
     return clear(b, MatchResult({for (var c = p.col; c < p.col + p.w; c++) (r, c)}, const {}));
   }
 
-  /// Drops a new piece of furniture in at the top, pushing out the blocks
-  /// that were there. It never lands in a column another piece is using.
-  /// Returns null if there is no room right now.
+  /// Brings a new piece of furniture in at the top. Only the top row of
+  /// blocks under it breaks: the piece peeks in with its bottom row and the
+  /// rest of it slides onto the board as the blocks under it clear. It
+  /// never lands in a column another piece is using. Returns null if there
+  /// is no room right now.
   (Piece, List<Removed>)? spawnPiece(Board b, FurnitureKind kind, {Junk? junk}) {
     final info = FurnitureInfo.of(kind);
     final pw = junk?.w ?? info.pw;
@@ -515,18 +517,18 @@ class PuzzleService {
     if (options.isEmpty) return null;
     final col = options[rng.nextInt(options.length)];
     final removed = <Removed>[];
-    for (var r = 0; r < ph; r++) {
-      for (var c = col; c < col + pw; c++) {
-        final t = b.tile(r, c);
-        if (t != null) {
-          removed.add(Removed(t, r, c));
-          b.setTile(r, c, null);
-        }
+    for (var c = col; c < col + pw; c++) {
+      final t = b.tile(0, c);
+      if (t != null) {
+        removed.add(Removed(t, 0, c));
+        b.setTile(0, c, null);
       }
     }
+    // Rows above the board stay hidden until the piece slides down.
+    final row = 1 - ph;
     final p = junk == null
-        ? Piece(b.nextId++, kind, 0, col)
-        : Piece.obstacle(b.nextId++, junk, 0, col);
+        ? Piece(b.nextId++, kind, row, col)
+        : Piece.obstacle(b.nextId++, junk, row, col);
     b.addPiece(p);
     return (p, removed);
   }
