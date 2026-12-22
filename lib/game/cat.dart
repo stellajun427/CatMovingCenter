@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../core/models/catalog.dart';
 import 'furniture.dart';
 import 'house_geometry.dart';
 import 'room.dart';

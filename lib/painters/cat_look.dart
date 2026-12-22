@@ -140,7 +140,8 @@ class CatLook {
     final (fur, belly, mark, mark2, eye) = _palettes[coat.palette]!;
     return switch (coat.pattern) {
       CoatPattern.solid => CatLook(fur: fur, belly: belly, eye: eye),
-      CoatPattern.stripes => CatLook(fur: fur, belly: belly, stripe: mark, eye: eye),
+      CoatPattern.stripes =>
+        CatLook(fur: fur, belly: belly, stripe: mark, eye: eye, pattern: CoatPattern.stripes),
       CoatPattern.cow => CatLook(
           fur: _white, belly: _white, tail: mark, eye: eye,
           pattern: CoatPattern.cow, mark: mark, mark2: mark),

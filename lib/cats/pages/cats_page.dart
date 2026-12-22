@@ -4,7 +4,6 @@ import '../../app/game_scope.dart';
 import '../../app/pages.dart';
 import '../../app/palette.dart';
 import '../../core/korean.dart';
-import '../../core/models/catalog.dart';
 import '../../core/models/cat_skill.dart';
 import '../../core/models/economy.dart';
 import '../../core/models/save_data.dart';
