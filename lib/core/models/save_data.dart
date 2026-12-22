@@ -290,6 +290,12 @@ class SaveData {
     }
     s.currentHouse =
         ((j['currentHouse'] as num?)?.toInt() ?? 0).clamp(0, s.houses.length - 1);
+    // Each kind of furniture stands once across all houses; extra copies
+    // from older saves go back to the inventory.
+    final seen = <FurnitureKind>{};
+    for (final h in s.houses) {
+      h.placed = [for (final p in h.placed) if (seen.add(p.kind)) p];
+    }
     for (final c in (j['cats'] as List?) ?? const []) {
       s.cats.add(OwnedCat.fromJson((c as Map).cast<String, Object?>()));
     }

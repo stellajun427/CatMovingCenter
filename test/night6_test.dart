@@ -234,11 +234,46 @@ void main() {
         expect(game.expandHouse(), isTrue);
       }
       expect(game.houseCount, 2);
-      final rugs = s.counts[FurnitureKind.rug] ?? 0;
-      final inFirst = game.roomOf(0).placedCount(FurnitureKind.rug);
+      s.counts[FurnitureKind.plant] = 4;
+      s.counts[FurnitureKind.plantRare] = 1;
+      expect(game.room.available(FurnitureKind.plant), 1);
+      expect(game.placeAnywhere(FurnitureKind.plant), isNotNull);
+      // Four monstera pots owned, still only one stands.
+      expect(game.room.available(FurnitureKind.plant), 0);
+      expect(game.placeAnywhere(FurnitureKind.plant), isNull);
       game.showHouse(1);
       expect(game.currentHouse, 1);
-      expect(game.room.available(FurnitureKind.rug), rugs - inFirst);
+      // Not in the second house either.
+      expect(game.room.available(FurnitureKind.plant), 0);
+      expect(game.placeAnywhere(FurnitureKind.plant), isNull);
+      expect(game.roomOf(0).placedCount(FurnitureKind.plant) +
+          game.roomOf(1).placedCount(FurnitureKind.plant), 1);
+      // A different rarity is a different piece.
+      expect(game.placeAnywhere(FurnitureKind.plantRare), isNotNull);
+      // Putting the pot away lets it stand in the other house.
+      game.showHouse(0);
+      final pot = game.room.placed.firstWhere((p) => p.spec.kind == FurnitureKind.plant);
+      game.storeItem(pot);
+      game.showHouse(1);
+      expect(game.placeAnywhere(FurnitureKind.plant), isNotNull);
+    });
+
+    test('older saves with a kind standing twice keep only one', () {
+      final s = SaveData.fresh('2026-12-22');
+      s.counts[FurnitureKind.plant] = 3;
+      s.houses.first.placed = [
+        ...s.houses.first.placed,
+        const PlacedRecord(FurnitureKind.plant, 0, 0),
+        const PlacedRecord(FurnitureKind.plant, 2, 0),
+      ];
+      s.houses.add(HouseSave()..placed = [const PlacedRecord(FurnitureKind.plant, 1, 1)]);
+      final back = SaveData.fromJson(jsonDecode(jsonEncode(s.toJson())) as Map<String, Object?>);
+      final all = [for (final h in back.houses) ...h.placed];
+      expect(all.where((p) => p.kind == FurnitureKind.plant).length, 1);
+      expect(back.counts[FurnitureKind.plant], 3);
+      for (final k in FurnitureKind.values) {
+        expect(all.where((p) => p.kind == k).length, lessThanOrEqualTo(1));
+      }
     });
 
     test('houses save and load, and old saves move into house 1', () {

@@ -39,9 +39,15 @@ class Room {
   /// Pieces of [kind] standing in other houses.
   int elsewhere(FurnitureKind kind) => _elsewhere?.call(kind) ?? 0;
 
-  /// How many of [kind] are still in the inventory (not in any house).
-  int available(FurnitureKind kind) =>
-      owned(kind) - placedCount(kind) - elsewhere(kind);
+  /// How many of [kind] can still be set out: each kind stands only once,
+  /// across all houses together, however many copies are owned.
+  int available(FurnitureKind kind) {
+    if (owned(kind) <= 0) return 0;
+    return placedCount(kind) + elsewhere(kind) > 0 ? 0 : 1;
+  }
+
+  /// A piece of [kind] already stands in this house or another one.
+  bool standing(FurnitureKind kind) => placedCount(kind) + elsewhere(kind) > 0;
 
   bool inBounds(FurnitureSpec spec, Point<int> cell) =>
       cell.x >= 0 &&

@@ -448,7 +448,11 @@ class HomeController extends ChangeNotifier {
     if (kind == null) return;
     final p = game.placeAnywhere(kind);
     if (p == null) {
-      _showToast(room.available(kind) <= 0 ? '남은 가구가 없어요' : '빈 자리가 없어요');
+      _showToast(room.standing(kind)
+          ? '같은 가구는 모든 집을 합쳐 1개만 놓을 수 있어요'
+          : room.available(kind) <= 0
+              ? '남은 가구가 없어요'
+              : '빈 자리가 없어요');
     } else {
       selectedId = p.id;
       _detailKind = null;
