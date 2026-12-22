@@ -25,6 +25,9 @@ extension JunkInfo on Junk {
   String get label => const ['빈 깡통', '낡은 우산'][index];
   int get w => 1;
   int get h => this == Junk.can ? 1 : 2;
+
+  /// Bonus gold for clearing it off the board: the bigger one pays more.
+  int get gold => this == Junk.can ? 20 : 40;
 }
 
 /// A piece of furniture on the board, taking [w] x [h] cells, or an

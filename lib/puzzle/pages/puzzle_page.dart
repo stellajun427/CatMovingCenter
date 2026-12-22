@@ -109,7 +109,7 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
     });
   }
 
-  Cell? _cellAt(Offset local) => BoardLayout(_boardSize).cellAt(local);
+  Cell? _cellAt(Offset local) => BoardLayout(_boardSize, c.cols, c.rows).cellAt(local);
 
   bool _shop = false;
 
@@ -168,9 +168,9 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
                         child: LayoutBuilder(builder: (context, outer) {
                           // The board is usually limited by width; on tall
                           // phones the moving truck fills the space above it.
-                          final cell = math.min(outer.maxWidth / PuzzleController.cols,
-                              outer.maxHeight / PuzzleController.rows);
-                          final boardH = cell * PuzzleController.rows;
+                          final cell = math.min(outer.maxWidth / c.cols,
+                              outer.maxHeight / c.rows);
+                          final boardH = cell * c.rows;
                           final spare = outer.maxHeight - boardH;
                           final house = c.game.houseCats;
                           final board = DecoratedBox(
@@ -297,12 +297,14 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
                             collected: c.collected,
                             extras: c.extras,
                             reward: c.reward,
+                            junkGold: c.junkGold,
                             diamonds: c.rewardDiamonds,
                             onHome: () => AppNav.backToHome(context),
                             onStages: () => AppNav.backToStages(context),
                           )
                         : _FailCard(
                             lost: c.collected,
+                            junkGold: c.junkGold,
                             onRetry: () => AppNav.retry(context, widget.stage),
                             onStages: () => AppNav.backToStages(context),
                           ),
@@ -880,6 +882,7 @@ class _ClearCard extends StatelessWidget {
     required this.collected,
     required this.extras,
     required this.reward,
+    required this.junkGold,
     required this.diamonds,
     required this.onHome,
     required this.onStages,
@@ -889,6 +892,7 @@ class _ClearCard extends StatelessWidget {
   final List<FurnitureKind> collected;
   final List<FurnitureKind> extras;
   final int reward;
+  final int junkGold;
   final int diamonds;
   final VoidCallback onHome;
   final VoidCallback onStages;
@@ -949,7 +953,7 @@ class _ClearCard extends StatelessWidget {
             children: [
               const CoinIcon(size: 22),
               const SizedBox(width: 6),
-              Text('+$reward', style: gameText(22, weight: FontWeight.w900)),
+              Text('+${reward + junkGold}', style: gameText(22, weight: FontWeight.w900)),
               if (diamonds > 0) ...[
                 const SizedBox(width: 14),
                 const DiamondIcon(size: 22),
@@ -960,6 +964,10 @@ class _ClearCard extends StatelessWidget {
               ],
             ],
           ),
+          if (junkGold > 0)
+            Text('쓰레기 치움 보너스 +$junkGold 포함',
+                key: const ValueKey('clear-junk-gold'),
+                style: gameText(12, color: Palette.textSoft, weight: FontWeight.w900)),
           if (diamonds > 0)
             Text('첫 이사 보너스!', style: gameText(12, color: Palette.gemDark, weight: FontWeight.w900)),
           const SizedBox(height: 4),
@@ -1006,8 +1014,10 @@ String _names(List<FurnitureKind> kinds) {
 }
 
 class _FailCard extends StatelessWidget {
-  const _FailCard({required this.lost, required this.onRetry, required this.onStages});
+  const _FailCard(
+      {required this.lost, required this.junkGold, required this.onRetry, required this.onStages});
   final List<FurnitureKind> lost;
+  final int junkGold;
   final VoidCallback onRetry;
   final VoidCallback onStages;
 
@@ -1027,6 +1037,10 @@ class _FailCard extends StatelessWidget {
             textAlign: TextAlign.center,
             style: gameText(13, color: Palette.textSoft),
           ),
+          if (junkGold > 0)
+            Text('쓰레기를 치운 골드 +$junkGold는 받았어요',
+                key: const ValueKey('fail-junk-gold'),
+                style: gameText(12, color: Palette.textSoft, weight: FontWeight.w900)),
           const SizedBox(height: 14),
           Row(
             children: [

@@ -118,8 +118,8 @@ void main() {
       final p = PuzzleController(game: game, stage: st, random: math.Random(3));
       expect(p.timeLeft, st.seconds + 10);
       var rainbow = 0, bomb = 0;
-      for (var r = 0; r < PuzzleController.rows; r++) {
-        for (var c = 0; c < PuzzleController.cols; c++) {
+      for (var r = 0; r < p.rows; r++) {
+        for (var c = 0; c < p.cols; c++) {
           final t = p.board.tile(r, c);
           if (t?.special == Special.colorBomb) rainbow++;
           if (t?.special == Special.bomb) bomb++;

@@ -183,11 +183,12 @@ void main() {
       }
     });
 
-    test('clearing an obstacle gives nothing', () async {
+    test('clearing an obstacle gives no furniture, only bonus gold', () async {
       var junkSeen = 0;
       for (var seed = 0; seed < 6; seed++) {
         final (c, game) = await play(12, seed);
         junkSeen += c.junkCleared;
+        expect(c.junkGold, inInclusiveRange(20 * c.junkCleared, 40 * c.junkCleared));
         final total = FurnitureKind.values.fold<int>(0, (n, k) => n + game.owned(k));
         final kept = c.result == PuzzleResult.cleared ? c.collected.length + c.extras.length : 0;
         expect(total, 2 + kept, reason: 'seed $seed');

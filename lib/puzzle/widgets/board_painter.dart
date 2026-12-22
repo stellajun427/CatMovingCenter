@@ -49,14 +49,15 @@ class BlockColors {
 
 /// Where the board sits on screen, and cell <-> pixel conversion.
 class BoardLayout {
-  BoardLayout(Size size)
-      : cell = math.min(size.width / PuzzleController.cols,
-            size.height / PuzzleController.rows) {
-    final w = cell * PuzzleController.cols;
-    final h = cell * PuzzleController.rows;
+  BoardLayout(Size size, this.cols, this.rows)
+      : cell = math.min(size.width / cols, size.height / rows) {
+    final w = cell * cols;
+    final h = cell * rows;
     rect = Rect.fromLTWH((size.width - w) / 2, (size.height - h) / 2, w, h);
   }
 
+  final int cols;
+  final int rows;
   final double cell;
   late final Rect rect;
 
@@ -68,8 +69,8 @@ class BoardLayout {
     final c = ((p.dx - rect.left) / cell).floor();
     final r = ((p.dy - rect.top) / cell).floor();
     return (
-      r.clamp(0, PuzzleController.rows - 1),
-      c.clamp(0, PuzzleController.cols - 1),
+      r.clamp(0, rows - 1),
+      c.clamp(0, cols - 1),
     );
   }
 }
@@ -87,7 +88,7 @@ class BoardPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final l = BoardLayout(size);
+    final l = BoardLayout(size, c.cols, c.rows);
     final b = c.board;
     final cell = l.cell;
 

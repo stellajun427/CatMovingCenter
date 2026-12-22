@@ -551,6 +551,11 @@ class GameService {
     return ClearReward(gold, diamonds);
   }
 
+  /// Bonus gold, such as for trash cleared off the board.
+  void bonusGold(SaveData s, int gold) {
+    s.gold += gold;
+  }
+
   /// A piece moved after the stage was already cleared.
   void extraFurniture(SaveData s, FurnitureKind kind) {
     addFurniture(s, [kind]);

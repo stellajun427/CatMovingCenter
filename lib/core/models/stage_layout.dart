@@ -2,10 +2,11 @@
 /// where the boxes sit. The same every time the stage is played; only the
 /// block colours are random.
 class StageLayout {
-  StageLayout._(this.cut, this.cages);
+  StageLayout._(this.cut, this.cages, this.rows);
 
-  /// Reads a map of 9 rows x 7 columns: 'x' is a hole, '1' a box that
-  /// breaks in one hit, '2' a box that needs two hits, '.' a normal cell.
+  /// Reads a map, one string per row: 'x' is a hole, '1' a box that breaks
+  /// in one hit, '2' a box that needs two hits, '.' a normal cell. The map's
+  /// size is the board's size, so stages can be wider or taller.
   factory StageLayout.parse(List<String> map) {
     final cut = List.filled(map.first.length, 0);
     final cages = <(int, int, int)>[];
@@ -21,11 +22,15 @@ class StageLayout {
         }
       }
     }
-    return StageLayout._(List.unmodifiable(cut), List.unmodifiable(cages));
+    return StageLayout._(List.unmodifiable(cut), List.unmodifiable(cages), map.length);
   }
 
   /// Hole cells cut off the top of each column.
   final List<int> cut;
+
+  /// Board size: columns across and rows down.
+  int get cols => cut.length;
+  final int rows;
 
   /// Boxes as (row, col, hits).
   final List<(int, int, int)> cages;
@@ -35,105 +40,108 @@ class StageLayout {
 
   static final List<StageLayout> all = [for (final m in maps) StageLayout.parse(m)];
 
-  static const _plain = [
-    '.......', '.......', '.......', '.......', '.......',
-    '.......', '.......', '.......', '.......',
-  ];
-
-  /// Stage 1 first. Holes only at the top of edge columns, so every column
+  /// Stage 1 first. Boards grow with the stages: 7x8 for 1-4 (furniture
+  /// has less far to fall), 7x9 for 5-12, 8x9 for 13-18 and 8x10 for 19-24
+  /// (a longer way down). Holes only at the top of edge columns, so every column
   /// reaches the bottom and furniture always has a way down. Holes at the
   /// top make a stage easier, so every 2 hole cells (at least 1) add a box
   /// to make up for it. 2-hit boxes only from stage 16.
   static const maps = <List<String>>[
-    _plain, // 1
-    _plain, // 2
-    [ // 3: 1 boxes (2 holes, +1)
+    [ // 1: 7 wide x 8 tall, no boxes
+      '.......', '.......', '.......', '.......', '.......',
+      '.......', '.......', '.......',
+    ],
+    [ // 2: 7 wide x 8 tall, no boxes
+      '.......', '.......', '.......', '.......', '.......',
+      '.......', '.......', '.......',
+    ],
+    [ // 3: 7 wide x 8 tall, 1 boxes (2 holes, +1)
       'x.....x', '.......', '.......', '...1...', '.......',
-      '.......', '.......', '.......', '.......',
+      '.......', '.......', '.......',
     ],
-    [ // 4: 2 boxes (4 holes, +2)
+    [ // 4: 7 wide x 8 tall, 2 boxes (4 holes, +2)
       'xx....x', 'x......', '.......', '...1...', '..1....',
-      '.......', '.......', '.......', '.......',
+      '.......', '.......', '.......',
     ],
-    [ // 5: 2 boxes (4 holes, +2)
+    [ // 5: 7 wide x 9 tall, 2 boxes (4 holes, +2)
       'x....xx', '......x', '.......', '...1...', '..1....',
       '.......', '.......', '.......', '.......',
     ],
-    [ // 6: 2 boxes (4 holes, +2)
+    [ // 6: 7 wide x 9 tall, 2 boxes (4 holes, +2)
       'x.....x', 'x.....x', '.......', '...1...', '..1....',
       '.......', '.......', '.......', '.......',
     ],
-    [ // 7: 5 boxes (2 holes, +1)
+    [ // 7: 7 wide x 9 tall, 5 boxes (2 holes, +1)
       'x.....x', '.......', '.......', '.1.1.1.', '.......',
       '..1.1..', '.......', '.......', '.......',
     ],
-    [ // 8: 6 boxes (3 holes, +1)
+    [ // 8: 7 wide x 9 tall, 6 boxes (3 holes, +1)
       'xx.....', 'x......', '.1.....', '...1...', '.1...1.',
       '.......', '..1.1..', '.......', '.......',
     ],
-    [ // 9: 7 boxes (3 holes, +1)
+    [ // 9: 7 wide x 9 tall, 7 boxes (3 holes, +1)
       '.....xx', '......x', '.......', '.1.1.1.', '..1....',
       '.1.1.1.', '.......', '.......', '.......',
     ],
-    [ // 10: 6 boxes (4 holes, +2)
+    [ // 10: 7 wide x 9 tall, 6 boxes (4 holes, +2)
       'x.....x', 'x.....x', '..1.1..', '...1...', '.1...1.',
       '...1...', '.......', '.......', '.......',
     ],
-    [ // 11: 7 boxes (4 holes, +2)
+    [ // 11: 7 wide x 9 tall, 7 boxes (4 holes, +2)
       'xx....x', 'x......', '.1...1.', '..111..', '.......',
       '.1...1.', '.......', '.......', '.......',
     ],
-    [ // 12: 7 boxes (2 holes, +1)
+    [ // 12: 7 wide x 9 tall, 7 boxes (2 holes, +1)
       'x.....x', '.......', '1.....1', '...1...', '..1.1..',
       '.......', '.1...1.', '.......', '.......',
     ],
-    [ // 13: 7 boxes (4 holes, +2)
-      'xx.....', 'xx.....', '.1...1.', '...1...', '.1...1.',
-      '.......', '..1.1..', '.......', '.......',
+    [ // 13: 8 wide x 9 tall, 7 boxes (4 holes, +2)
+      'xx......', 'xx......', '.1....1.', '...1....', '.1....1.',
+      '........', '..1..1..', '........', '........',
     ],
-    [ // 14: 8 boxes (4 holes, +2)
-      '.....xx', '.....xx', '.1.1.1.', '.......', '...1...',
-      '.1...1.', '1..1...', '.......', '.......',
+    [ // 14: 8 wide x 9 tall, 8 boxes (4 holes, +2)
+      '......xx', '......xx', '.1.1..1.', '........', '...1....',
+      '.1....1.', '1..1....', '........', '........',
     ],
-    [ // 15: 9 boxes (4 holes, +2)
-      'x.....x', 'x.....x', '.......', '1..1..1', '..1.1..',
-      '.1...1.', '..1.1..', '.......', '.......',
+    [ // 15: 8 wide x 9 tall, 9 boxes (4 holes, +2)
+      'x......x', 'x......x', '........', '1..1...1', '..1..1..',
+      '.1....1.', '..1..1..', '........', '........',
     ],
-    [ // 16: 7 boxes, 2 of them 2-hit (4 holes, +2)
-      'xx...x.', 'x......', '.2...1.', '...2...', '.1...1.',
-      '.......', '..1.1..', '.......', '.......',
+    [ // 16: 8 wide x 9 tall, 7 boxes, 2 of them 2-hit (4 holes, +2)
+      'xx....x.', 'x.......', '.2....1.', '...2....', '.1....1.',
+      '........', '..1..1..', '........', '........',
     ],
-    [ // 17: 9 boxes, 3 of them 2-hit (6 holes, +3)
-      'x.....x', 'x.....x', 'x..2..x', '.2...2.', '...1...',
-      '.1...1.', '1..1..1', '.......', '.......',
+    [ // 17: 8 wide x 9 tall, 9 boxes, 3 of them 2-hit (6 holes, +3)
+      'x......x', 'x......x', 'x..2...x', '.2....2.', '...1....',
+      '.1....1.', '1..1...1', '........', '........',
     ],
-    [ // 18: 8 boxes, 3 of them 2-hit (2 holes, +1)
-      '.x...x.', '.......', '.......', '2..2..2', '..1....',
-      '.1...1.', '..1.1..', '.......', '.......',
+    [ // 18: 8 wide x 9 tall, 8 boxes, 3 of them 2-hit (2 holes, +1)
+      '.x....x.', '........', '........', '2..2...2', '..1.....',
+      '.1....1.', '..1..1..', '........', '........',
     ],
-    [ // 19: 7 boxes, 3 of them 2-hit (3 holes, +1)
-      'xx.....', 'x......', '.......', '.2.2.2.', '..1....',
-      '.1...1.', '...1...', '.......', '.......',
+    [ // 19: 8 wide x 10 tall, 7 boxes, 3 of them 2-hit (3 holes, +1)
+      'xx......', 'x.......', '........', '.2.2..2.', '..1.....',
+      '.1....1.', '...1....', '........', '........', '........',
     ],
-    [ // 20: 8 boxes, 4 of them 2-hit (3 holes, +1)
-      '.....xx', '......x', '...1...', '.2...2.', '...1...',
-      '.2...2.', '.1...1.', '.......', '.......',
+    [ // 20: 8 wide x 10 tall, 8 boxes, 4 of them 2-hit (3 holes, +1)
+      '......xx', '.......x', '...1....', '.2....2.', '...1....',
+      '.2....2.', '.1....1.', '........', '........', '........',
     ],
-    [ // 21: 10 boxes, 6 of them 2-hit (4 holes, +2)
-      'x.....x', 'x.....x', '.2...2.', '...2...', '.1...1.',
-      '2..2..1', '.2...1.', '.......', '.......',
+    [ // 21: 8 wide x 10 tall, 10 boxes, 6 of them 2-hit (4 holes, +2)
+      'x......x', 'x......x', '.2....2.', '...2....', '.1....1.',
+      '2..2...1', '.2....1.', '........', '........', '........',
     ],
-    [ // 22: 7 boxes, 4 of them 2-hit (3 holes, +1)
-      'xx.....', 'x......', '.......', '.2.2.2.', '..1....',
-      '.1...2.', '...1...', '.......', '.......',
+    [ // 22: 8 wide x 10 tall, 7 boxes, 4 of them 2-hit (3 holes, +1)
+      'xx......', 'x.......', '........', '.2.2..2.', '..1.....',
+      '.1....2.', '...1....', '........', '........', '........',
     ],
-    [ // 23: 8 boxes, 6 of them 2-hit (2 holes, +1)
-      'x.....x', '.......', '..2.2..', '.......', '.2.2.2.',
-      '2......', '.1...1.', '.......', '.......',
+    [ // 23: 8 wide x 10 tall, 8 boxes, 6 of them 2-hit (2 holes, +1)
+      'x......x', '........', '..2..2..', '........', '.2.2..2.',
+      '2.......', '.1....1.', '........', '........', '........',
     ],
-    [ // 24: 11 boxes, 8 of them 2-hit (6 holes, +3)
-      'x.....x', 'x.....x', 'x.....x', '.2.2.2.', '1.2.2..',
-      '.2...2.', '.1.2.1.', '.......', '.......',
+    [ // 24: 8 wide x 10 tall, 11 boxes, 8 of them 2-hit (6 holes, +3)
+      'x......x', 'x......x', 'x......x', '.2.2..2.', '1.2..2..',
+      '.2....2.', '.1.2..1.', '........', '........', '........',
     ],
   ];
 }

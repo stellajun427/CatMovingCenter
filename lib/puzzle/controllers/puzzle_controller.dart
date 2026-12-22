@@ -24,7 +24,7 @@ class PuzzleController extends ChangeNotifier {
   })  : _service = PuzzleService(random: random),
         _rng = random ?? math.Random() {
     final layout = stage.layout;
-    board = _service.generate(cols, rows, stage.colors, cut: layout.cut);
+    board = _service.generate(layout.cols, layout.rows, stage.colors, cut: layout.cut);
     _service.placeCages(board, layout.cages, stage.colors);
     skills = game.skillBonus;
     timeLeft = (stage.seconds + skills.seconds).toDouble();
@@ -59,8 +59,9 @@ class PuzzleController extends ChangeNotifier {
     }
   }
 
-  static const cols = 7;
-  static const rows = 9;
+  /// Board size; each stage has its own.
+  int get cols => board.cols;
+  int get rows => board.rows;
 
   /// Seconds before the clock starts.
   static const readySeconds = 1.8;
@@ -125,6 +126,9 @@ class PuzzleController extends ChangeNotifier {
   /// have been cleared off the board.
   double _junkClock = 0;
   int junkCleared = 0;
+
+  /// Bonus gold already paid for trash cleared this stage.
+  int junkGold = 0;
 
   /// Drawing offsets in cells (where a block or piece is drawn, relative to
   /// its board cell), by tile or piece id. They slide back to zero.
@@ -358,14 +362,18 @@ class PuzzleController extends ChangeNotifier {
       for (final p in ready) {
         lifts.add(CollectFx(p.kind, p.row, p.col, p.w, p.h, junk: p.junk));
         floats.add(FloatText(
-            p.isJunk ? '${p.junk!.label} 치움' : '${FurnitureInfo.of(p.kind).name} 획득!',
+            p.isJunk
+                ? '${p.junk!.label} 치움 +${p.junk!.gold}골드'
+                : '${FurnitureInfo.of(p.kind).name} 획득!',
             p.row.toDouble(), p.col + p.w / 2));
         // The bottom-row blocks under it break as if matched.
         _show(_service.collect(board, p));
         offsets.remove(p.id);
         if (p.isJunk) {
-          // Obstacles give nothing.
+          // Trash pays a little bonus gold right away.
           junkCleared++;
+          junkGold += p.junk!.gold;
+          game.bonusGold(p.junk!.gold);
         } else if (_cleared) {
           extras.add(p.kind);
           game.extraFurniture(p.kind);

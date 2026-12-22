@@ -405,6 +405,12 @@ class GameController extends ChangeNotifier {
     return reward;
   }
 
+  /// Bonus gold paid during a stage (trash cleared off the board).
+  void bonusGold(int gold) {
+    _service.bonusGold(_save, gold);
+    _changed();
+  }
+
   /// A piece moved after the stage was cleared: kept right away.
   void extraFurniture(FurnitureKind kind) {
     _service.extraFurniture(_save, kind);

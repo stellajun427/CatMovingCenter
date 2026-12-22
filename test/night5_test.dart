@@ -159,7 +159,8 @@ void main() {
     test('holes only at the top of columns, never in the bottom rows', () {
       for (final st in StageDef.all) {
         final l = st.layout;
-        expect(l.cut.length, PuzzleController.cols);
+        expect(l.cols, anyOf(7, 8));
+        expect(l.rows, anyOf(8, 9, 10));
         if (st.number <= 2) expect(l.cut.every((x) => x == 0), isTrue);
         for (final x in l.cut) {
           expect(x, lessThanOrEqualTo(3), reason: 'stage ${st.number}');
@@ -172,7 +173,7 @@ void main() {
         expect(window, isTrue, reason: 'stage ${st.number}');
         for (final (r, c, hp) in l.cages) {
           expect(r, greaterThanOrEqualTo(l.cut[c]), reason: 'stage ${st.number}: box in a hole');
-          expect(r, lessThan(PuzzleController.rows - 2), reason: 'stage ${st.number}');
+          expect(r, lessThan(l.rows - 2), reason: 'stage ${st.number}');
           expect(hp, anyOf(1, 2));
         }
       }
@@ -213,7 +214,7 @@ void main() {
           for (final k in kinds) (k, null),
           for (final j in Junk.values) (FurnitureKind.plant, j),
         ]) {
-          final b = svc.generate(PuzzleController.cols, PuzzleController.rows, st.colors, cut: st.layout.cut);
+          final b = svc.generate(st.layout.cols, st.layout.rows, st.colors, cut: st.layout.cut);
           svc.placeCages(b, st.layout.cages, st.colors);
           final spawned = svc.spawnPiece(b, kind, junk: junk);
           expect(spawned, isNotNull, reason: 'stage ${st.number} $kind $junk');
