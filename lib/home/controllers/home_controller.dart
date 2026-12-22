@@ -15,6 +15,7 @@ import '../../game/room.dart';
 import '../../painters/world_painter.dart';
 import '../models/home_model.dart';
 import '../services/home_service.dart';
+import '../../painters/cat_look.dart';
 
 /// Everything that happens in the house: cats walking around, dragging
 /// cats and furniture, the 가구 tab, and the pop-up cards.
@@ -104,7 +105,7 @@ class HomeController extends ChangeNotifier {
       if (cats.any((c) => c.id == owned.id)) continue;
       final cat = Cat(
         id: owned.id,
-        breed: owned.breed,
+        look: CatLook.ofCat(owned),
         start: _freeSpot(),
       );
       cat.isSpotTaken = (item) =>
@@ -200,7 +201,9 @@ class HomeController extends ChangeNotifier {
 
   /// Android back: close whatever is open. Returns false if nothing was.
   bool back() {
-    if (_shopOpen) {
+    if (_missionsOpen) {
+      _missionsOpen = false;
+    } else if (_shopOpen) {
       _shopOpen = false;
     } else if (_callAsk) {
       _callAsk = false;
@@ -225,6 +228,7 @@ class HomeController extends ChangeNotifier {
       _detailKind != null ||
       _statCatId != null ||
       _shopOpen ||
+      _missionsOpen ||
       _callAsk ||
       _adoptId != null;
 
@@ -586,13 +590,54 @@ class HomeController extends ChangeNotifier {
 
   void expandHouse() {
     final cost = game.nextHouseCost;
+    final houses = game.houseCount;
     if (cost == null) {
       _showToast('집이 가장 넓어요');
     } else if (game.gold < cost) {
       _showToast('골드가 ${cost - game.gold} 모자라요');
     } else if (game.expandHouse()) {
-      _showToast('집이 넓어졌어요! ${room.cols}×${room.rows}칸');
+      if (game.houseCount > houses) {
+        _showToast('새 집이 열렸어요! 화살표로 ${game.houseCount}번 집에 가 보세요');
+      } else {
+        _showToast('집이 넓어졌어요! ${room.cols}×${room.rows}칸');
+      }
     }
+    notifyListeners();
+  }
+
+  /// Shows the house before or after this one ([step] -1 or 1).
+  void switchHouse(int step) {
+    final n = game.houseCount;
+    if (n <= 1) return;
+    _statCatId = null;
+    selectedId = null;
+    game.showHouse((game.currentHouse + step + n) % n);
+  }
+
+  // ------------------------------------------------------------ missions
+
+  bool _missionsOpen = false;
+  bool get missionsOpen => _missionsOpen;
+
+  void openMissions() {
+    _missionsOpen = true;
+    notifyListeners();
+  }
+
+  void closeMissions() {
+    _missionsOpen = false;
+    notifyListeners();
+  }
+
+  void claimMission(int index) {
+    final gold = game.claimMission(index);
+    if (gold != null) _showToast('미션 보상 $gold 골드를 받았어요');
+    notifyListeners();
+  }
+
+  void claimMissionBonus() {
+    final d = game.claimMissionBonus();
+    if (d != null) _showToast('오늘 미션을 모두 마쳐서 다이아 $d개를 받았어요');
     notifyListeners();
   }
 

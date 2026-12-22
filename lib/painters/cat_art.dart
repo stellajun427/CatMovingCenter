@@ -21,17 +21,108 @@ class CatArt {
   static CatLook _k = CatLook.cheese;
   static Color get _stripe => _k.stripe ?? const Color(0x00000000);
 
-  /// Calico patches: blobs clipped to [area] (an oval body part).
-  static void _patches(Canvas c, Rect area, List<(Offset, double, int)> spots) {
+  /// Coat markings clipped to [area] (an oval body part). [spots] are the
+  /// blob places for patched coats (calico, cow, tortie); shape patterns
+  /// (paws, hearts, stars, dots, rainbow) spread over the area instead and
+  /// are left off the head ([head]).
+  static void _patches(Canvas c, Rect area, List<(Offset, double, int)> spots,
+      {bool head = false}) {
     if (!_k.patches) return;
+    final p = _k.pattern;
+    final shape = p == CoatPattern.paws ||
+        p == CoatPattern.hearts ||
+        p == CoatPattern.stars ||
+        p == CoatPattern.dots;
+    if (head && shape) return;
     c.save();
     c.clipPath(Path()..addOval(area));
-    for (final (o, r, which) in spots) {
-      _fill.color = which == 0 ? CatLook.patchOrange : CatLook.patchDark;
-      c.drawCircle(o, r, _fill);
+    switch (p) {
+      case CoatPattern.cow:
+        for (final (o, r, _) in spots) {
+          _fill.color = _k.mark;
+          c.drawOval(Rect.fromCenter(center: o, width: r * 2.5, height: r * 1.9), _fill);
+        }
+      case CoatPattern.tortie:
+        for (final (o, r, which) in spots) {
+          _fill.color = which == 0 ? _k.mark : _k.mark2;
+          c.drawCircle(o, r, _fill);
+          _fill.color = which == 0 ? _k.mark2 : _k.mark;
+          c.drawCircle(o + Offset(r * 1.3, r * 0.6), r * 0.55, _fill);
+        }
+      case CoatPattern.rainbow:
+        const bands = [
+          Color(0xFFF7A1A1), Color(0xFFF9C98B), Color(0xFFF7E38A),
+          Color(0xFFA8E3B5), Color(0xFFA9CFF5), Color(0xFFC9B3F0),
+        ];
+        final h = area.height / bands.length;
+        for (var i = 0; i < bands.length; i++) {
+          _fill.color = bands[i].withValues(alpha: 0.85);
+          c.drawRect(Rect.fromLTWH(area.left, area.top + h * i, area.width, h + 0.5), _fill);
+        }
+      case CoatPattern.paws:
+      case CoatPattern.hearts:
+      case CoatPattern.stars:
+      case CoatPattern.dots:
+        const places = [
+          (0.22, 0.32), (0.55, 0.22), (0.8, 0.45),
+          (0.38, 0.62), (0.68, 0.74), (0.15, 0.78),
+        ];
+        final size = area.shortestSide * 0.16;
+        _fill.color = _k.mark;
+        for (final (fx, fy) in places) {
+          final o = Offset(area.left + area.width * fx, area.top + area.height * fy);
+          switch (p) {
+            case CoatPattern.paws:
+              _paw(c, o, size);
+            case CoatPattern.hearts:
+              _heart(c, o, size);
+            case CoatPattern.stars:
+              _star(c, o, size);
+            default:
+              c.drawCircle(o, size * 0.6, _fill);
+          }
+        }
+      default:
+        // Calico: the main and second colour.
+        for (final (o, r, which) in spots) {
+          _fill.color = which == 0 ? _k.mark : _k.mark2;
+          c.drawCircle(o, r, _fill);
+        }
     }
     c.restore();
     c.drawOval(area, _line);
+  }
+
+  static void _paw(Canvas c, Offset o, double s) {
+    c.drawOval(Rect.fromCenter(center: o + Offset(0, s * 0.25), width: s * 0.95, height: s * 0.75), _fill);
+    for (final dx in [-0.45, 0.0, 0.45]) {
+      c.drawCircle(o + Offset(dx * s, -s * (dx == 0 ? 0.45 : 0.3)), s * 0.22, _fill);
+    }
+  }
+
+  static void _heart(Canvas c, Offset o, double s) {
+    final path = Path()
+      ..moveTo(o.dx, o.dy + s * 0.45)
+      ..cubicTo(o.dx - s * 0.9, o.dy - s * 0.1, o.dx - s * 0.45, o.dy - s * 0.75, o.dx, o.dy - s * 0.3)
+      ..cubicTo(o.dx + s * 0.45, o.dy - s * 0.75, o.dx + s * 0.9, o.dy - s * 0.1, o.dx, o.dy + s * 0.45)
+      ..close();
+    c.drawPath(path, _fill);
+  }
+
+  static void _star(Canvas c, Offset o, double s) {
+    final path = Path();
+    for (var i = 0; i < 10; i++) {
+      final a = -math.pi / 2 + i * math.pi / 5;
+      final r = i.isEven ? s * 0.6 : s * 0.26;
+      final pt = o + Offset(math.cos(a) * r, math.sin(a) * r);
+      if (i == 0) {
+        path.moveTo(pt.dx, pt.dy);
+      } else {
+        path.lineTo(pt.dx, pt.dy);
+      }
+    }
+    path.close();
+    c.drawPath(path, _fill);
   }
 
   static final _line = Paint()
@@ -338,7 +429,7 @@ class CatArt {
     _patches(c, Rect.fromCenter(center: o, width: r * 2.15, height: r * 1.85), [
       (o + Offset(-r * 0.75, -r * 0.6), r * 0.62, 0),
       (o + Offset(r * 0.85, -r * 0.55), r * 0.5, 1),
-    ]);
+    ], head: true);
     // Forehead stripes.
     final stripe = Paint()
       ..style = PaintingStyle.stroke

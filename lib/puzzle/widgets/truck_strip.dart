@@ -16,7 +16,7 @@ class TruckStrip extends StatelessWidget {
     required this.loaded,
     this.extra = 0,
     required this.slots,
-    required this.breed,
+    required this.look,
   });
 
   final List<FurnitureKind> loaded;
@@ -24,7 +24,7 @@ class TruckStrip extends StatelessWidget {
   /// Extra pieces loaded after the clear, shown as "+N".
   final int extra;
   final int slots;
-  final CatBreed breed;
+  final CatLook look;
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +51,7 @@ class TruckStrip extends StatelessWidget {
             child: Stack(
               children: [
                 Positioned.fill(
-                  child: CustomPaint(painter: _TruckPainter(breed: breed)),
+                  child: CustomPaint(painter: _TruckPainter(look: look)),
                 ),
                 // Cargo slots sit on the box part of the truck.
                 Positioned(
@@ -125,8 +125,8 @@ class _EmptySlotPainter extends CustomPainter {
 }
 
 class _TruckPainter extends CustomPainter {
-  _TruckPainter({required this.breed});
-  final CatBreed breed;
+  _TruckPainter({required this.look});
+  final CatLook look;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -186,7 +186,7 @@ class _TruckPainter extends CustomPainter {
     canvas.save();
     canvas.clipPath(win);
     CatArt.drawHead(canvas, Offset(w * 0.80, h * 0.41), h * 0.15,
-        face: CatFace.happy, look: CatLook.of(breed));
+        face: CatFace.happy, look: look);
     canvas.restore();
     canvas.drawPath(win, line);
 
@@ -211,5 +211,5 @@ class _TruckPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _TruckPainter oldDelegate) =>
-      oldDelegate.breed != breed;
+      oldDelegate.look != look;
 }

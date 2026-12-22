@@ -4,8 +4,15 @@ import 'furniture.dart';
 class Room {
   /// A room of [cols] x [rows] floor cells. [owned] is the player's
   /// furniture count (shared with the save data, so it stays in sync).
-  Room({this.cols = 8, this.rows = 5, Map<FurnitureKind, int>? owned})
-      : _owned = owned ?? {for (final k in FurnitureKindRarity.commons) k: 1};
+  /// [elsewhere] counts pieces of a kind standing in the player's other
+  /// houses, so one piece can't stand in two houses at once.
+  Room({
+    this.cols = 8,
+    this.rows = 5,
+    Map<FurnitureKind, int>? owned,
+    int Function(FurnitureKind kind)? elsewhere,
+  })  : _owned = owned ?? {for (final k in FurnitureKindRarity.commons) k: 1},
+        _elsewhere = elsewhere;
 
   /// A cosy starting room: a rug and a cushion are already set out.
   factory Room.sample() {
@@ -20,6 +27,7 @@ class Room {
   int rows;
 
   final Map<FurnitureKind, int> _owned;
+  final int Function(FurnitureKind kind)? _elsewhere;
   final List<PlacedFurniture> placed = [];
   int _nextId = 1;
 
@@ -28,8 +36,12 @@ class Room {
   int placedCount(FurnitureKind kind) =>
       placed.where((p) => p.spec.kind == kind).length;
 
-  /// How many of [kind] are still in the inventory (not in the room).
-  int available(FurnitureKind kind) => owned(kind) - placedCount(kind);
+  /// Pieces of [kind] standing in other houses.
+  int elsewhere(FurnitureKind kind) => _elsewhere?.call(kind) ?? 0;
+
+  /// How many of [kind] are still in the inventory (not in any house).
+  int available(FurnitureKind kind) =>
+      owned(kind) - placedCount(kind) - elsewhere(kind);
 
   bool inBounds(FurnitureSpec spec, Point<int> cell) =>
       cell.x >= 0 &&

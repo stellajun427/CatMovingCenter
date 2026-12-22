@@ -16,6 +16,7 @@ import '../models/board.dart';
 import '../models/puzzle_fx.dart';
 import '../widgets/board_painter.dart';
 import '../widgets/truck_strip.dart';
+import '../../painters/cat_look.dart';
 
 /// The 3-match moving job.
 class PuzzlePage extends StatefulWidget {
@@ -192,7 +193,7 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
                                     loaded: c.collected,
                                     extra: c.extras.length,
                                     slots: StageDef.goal,
-                                    breed: house.isEmpty ? CatBreed.cheese : house.first.breed,
+                                    look: house.isEmpty ? CatLook.cheese : CatLook.ofCat(house.first),
                                   ),
                                 ),
                               ),
@@ -326,7 +327,7 @@ class _Hud extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final stage = c.stage;
-    final frac = (c.timeLeft / stage.seconds).clamp(0.0, 1.0);
+    final frac = (c.timeLeft / c.startSeconds).clamp(0.0, 1.0);
     final low = c.timeLeft < 15;
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),

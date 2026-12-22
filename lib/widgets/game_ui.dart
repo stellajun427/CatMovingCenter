@@ -203,8 +203,8 @@ class DiamondPill extends StatelessWidget {
 
 /// A cat's face in its own coat colours.
 class CatPortrait extends StatelessWidget {
-  const CatPortrait({super.key, required this.breed, this.size = 56, this.happy = false});
-  final CatBreed breed;
+  const CatPortrait({super.key, required this.look, this.size = 56, this.happy = false});
+  final CatLook look;
   final double size;
   final bool happy;
 
@@ -213,26 +213,26 @@ class CatPortrait extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(painter: _PortraitPainter(breed, happy)),
+      child: CustomPaint(painter: _PortraitPainter(look, happy)),
     );
   }
 }
 
 class _PortraitPainter extends CustomPainter {
-  _PortraitPainter(this.breed, this.happy);
-  final CatBreed breed;
+  _PortraitPainter(this.look, this.happy);
+  final CatLook look;
   final bool happy;
 
   @override
   void paint(Canvas canvas, Size size) {
     final r = size.shortestSide * 0.34;
     CatArt.drawHead(canvas, Offset(size.width / 2, size.height * 0.58), r,
-        face: happy ? CatFace.happy : CatFace.normal, look: CatLook.of(breed));
+        face: happy ? CatFace.happy : CatFace.normal, look: look);
   }
 
   @override
   bool shouldRepaint(covariant _PortraitPainter old) =>
-      old.breed != breed || old.happy != happy;
+      old.look != look || old.happy != happy;
 }
 
 /// A furniture picture that fits in its box.

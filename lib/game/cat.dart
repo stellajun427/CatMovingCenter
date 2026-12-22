@@ -6,6 +6,7 @@ import '../core/models/catalog.dart';
 import 'furniture.dart';
 import 'house_geometry.dart';
 import 'room.dart';
+import '../painters/cat_look.dart';
 
 export '../core/models/catalog.dart' show CatBreed;
 
@@ -42,7 +43,7 @@ class CatParticle {
 class Cat {
   Cat({
     this.id = 0,
-    this.breed = CatBreed.cheese,
+    this.look = CatLook.cheese,
     math.Random? random,
     Offset? start,
   }) : _rng = random ?? math.Random() {
@@ -56,7 +57,7 @@ class Cat {
 
   /// Which owned cat this is (0 for a sample cat).
   final int id;
-  final CatBreed breed;
+  final CatLook look;
 
   /// Lets the house keep two cats off the same seat.
   bool Function(PlacedFurniture item)? isSpotTaken;

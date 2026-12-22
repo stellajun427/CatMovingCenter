@@ -8,7 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:cat_moving_center/core/controllers/game_controller.dart';
+import 'package:cat_moving_center/core/models/cat_coat.dart';
+import 'package:cat_moving_center/core/models/cat_skill.dart';
 import 'package:cat_moving_center/core/models/catalog.dart';
+import 'package:cat_moving_center/core/models/missions.dart';
+import 'package:cat_moving_center/core/models/save_data.dart';
+import 'package:cat_moving_center/painters/cat_look.dart';
+import 'package:cat_moving_center/widgets/game_ui.dart';
 import 'package:cat_moving_center/core/services/storage_service.dart';
 import 'package:cat_moving_center/home/pages/home_page.dart';
 import 'package:cat_moving_center/main.dart';
@@ -240,5 +246,140 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('give-up')));
     await tester.pumpAndSettle();
     await shot(tester, '21_quit_confirm');
+  });
+
+  testWidgets('coat gallery', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final pals = CoatPalette.values;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        backgroundColor: const Color(0xFFFFF3D6),
+        body: Wrap(
+          children: [
+            for (var i = 0; i < CoatPattern.values.length * 2; i++)
+              SizedBox(
+                width: 68,
+                height: 74,
+                child: CatPortrait(
+                  look: CatLook.forCoat(CatCoat(
+                      CoatPattern.values[i % CoatPattern.values.length], pals[(i * 5) % pals.length])),
+                  size: 64,
+                ),
+              ),
+          ],
+        ),
+      ),
+    ));
+    await tester.pump();
+    await shot(tester, '22_coat_gallery');
+  });
+
+  testWidgets('night 6: skills, second house, missions', (tester) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final game = GameController(runTimers: false, storage: StorageService.memory());
+    await tester.runAsync(game.initialize);
+    final s = game.save;
+    s.gold = 1 << 30;
+    s.diamonds = 50;
+    s.clearedStage = 6;
+    for (final k in FurnitureKind.values) {
+      s.counts[k] = (s.counts[k] ?? 0) + 1;
+    }
+    for (var i = 0; i < 3; i++) {
+      game.expandHouse();
+    }
+    final looks = [
+      (CoatPattern.tuxedo, CoatPalette.black, 3, CatSkill.goodFurniture, 0),
+      (CoatPattern.hearts, CoatPalette.strawberry, 5, CatSkill.startRainbow, 0),
+      (CoatPattern.cow, CoatPalette.choco, 2, CatSkill.time, 1),
+      (CoatPattern.paws, CoatPalette.mint, 4, CatSkill.highCat, 1),
+      (CoatPattern.rainbow, CoatPalette.lavender, 5, CatSkill.time, 1),
+      (CoatPattern.points, CoatPalette.cream, 1, CatSkill.gold, -1),
+      (CoatPattern.stars, CoatPalette.sky, 3, CatSkill.gold, -1),
+    ];
+    for (final c in s.cats) {
+      c.inHouse = false;
+    }
+    var n = 0;
+    for (final (pattern, palette, stars, skill, house) in looks) {
+      s.cats.add(OwnedCat(
+        id: s.nextCatId++,
+        name: '새냥${n++}',
+        breed: CatBreed.values.first,
+        stars: stars,
+        goldGain: 3 + stars,
+        inHouse: house >= 0,
+        house: house < 0 ? 0 : house,
+        arrivedOn: s.lastVisitDay ?? '2026-12-22',
+        skill: skill,
+        coat: CatCoat(pattern, palette),
+      ));
+    }
+    s.missionDay = dayKey(DateTime.now());
+    s.missions = [
+      Mission(MissionKind.clearStages, progress: 3),
+      Mission(MissionKind.cages, progress: 4),
+      Mission(MissionKind.punch, progress: 1, claimed: true),
+    ];
+    game.showHouse(0);
+
+    await tester.pumpWidget(CatMovingApp(animate: false, game: game));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('title-tap')));
+    await tester.pumpAndSettle();
+    for (final key in ['attendance-ok', 'arrival-ok']) {
+      if (find.byKey(ValueKey(key)).evaluate().isNotEmpty) {
+        await tester.tap(find.byKey(ValueKey(key)));
+        await tester.pumpAndSettle();
+      }
+    }
+    final home = tester.state(find.byType(HomePage)) as dynamic;
+    for (var i = 0; i < 200; i++) {
+      home.c.tick(1 / 30);
+    }
+    await shot(tester, '23_home_house1');
+    final Offset anchor = home.c.cats.first.anchor as Offset;
+    await tester.tapAt(anchor - const Offset(0, 20));
+    await tester.pumpAndSettle();
+    await shot(tester, '24_cat_skill');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('house-next')));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 200; i++) {
+      home.c.tick(1 / 30);
+    }
+    await shot(tester, '25_home_house2');
+    await tester.tap(find.byKey(const ValueKey('mission-button')));
+    await tester.pumpAndSettle();
+    await shot(tester, '26_missions');
+    await tester.tap(find.byKey(const ValueKey('mission-claim-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mission-close')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav-cats')));
+    await tester.pumpAndSettle();
+    await shot(tester, '27_cats_houses');
+    await tester.drag(find.byType(ListView), const Offset(0, -500));
+    await tester.pumpAndSettle();
+    await shot(tester, '28_cats_more');
+    await tester.tap(find.byKey(const ValueKey('back')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav-move')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('stage-3')));
+    await tester.pumpAndSettle();
+    await shot(tester, '29_stage_skills');
+    await tester.tap(find.byKey(const ValueKey('stage-start')));
+    await tester.pumpAndSettle();
+    final puzzle = tester.state(find.byType(PuzzlePage)) as dynamic;
+    for (var i = 0; i < 30 * 3; i++) {
+      puzzle.c.tick(1 / 30);
+    }
+    await shot(tester, '30_puzzle_start_bombs');
   });
 }

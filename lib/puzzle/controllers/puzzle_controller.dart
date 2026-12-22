@@ -3,8 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 
 import '../../core/controllers/game_controller.dart';
+import '../../core/models/cat_skill.dart';
 import '../../core/models/catalog.dart';
 import '../../core/models/economy.dart';
+import '../../core/models/missions.dart';
 import '../../core/models/stage_data.dart';
 import '../../core/services/game_service.dart';
 import '../models/board.dart';
@@ -24,7 +26,37 @@ class PuzzleController extends ChangeNotifier {
     final layout = stage.layout;
     board = _service.generate(cols, rows, stage.colors, cut: layout.cut);
     _service.placeCages(board, layout.cages, stage.colors);
-    timeLeft = stage.seconds.toDouble();
+    skills = game.skillBonus;
+    timeLeft = (stage.seconds + skills.seconds).toDouble();
+    _placeStartBombs();
+  }
+
+  /// What the cats living in houses add to this stage.
+  late final SkillBonus skills;
+
+  /// Seconds the stage starts with (60 plus the cats' time skills).
+  int get startSeconds => stage.seconds + skills.seconds;
+
+  /// Bombs from 5★ cats' skills, put on random free blocks before the start.
+  void _placeStartBombs() {
+    final kinds = [
+      for (var i = 0; i < skills.startLine; i++) _rng.nextBool() ? Special.lineH : Special.lineV,
+      for (var i = 0; i < skills.startBomb; i++) Special.bomb,
+      for (var i = 0; i < skills.startRainbow; i++) Special.colorBomb,
+    ];
+    if (kinds.isEmpty) return;
+    final cells = <(int, int)>[
+      for (var r = 2; r < rows; r++)
+        for (var c = 0; c < cols; c++)
+          if (board.usable(r, c) &&
+              !board.caged(r, c) &&
+              board.tile(r, c)?.special == Special.none)
+            (r, c),
+    ]..shuffle(_rng);
+    for (var i = 0; i < kinds.length && i < cells.length; i++) {
+      final (r, c) = cells[i];
+      board.tile(r, c)!.special = kinds[i];
+    }
   }
 
   static const cols = 7;
@@ -375,9 +407,19 @@ class PuzzleController extends ChangeNotifier {
     for (final r in res.removed) {
       pops.add(PopFx(r.tile.color, r.tile.special, r.row, r.col));
     }
+    var bombs = 0;
+    var rainbows = 0;
     for (final b in res.blasts) {
       blasts.add(BlastFx(b.special, b.row, b.col));
+      if (b.special == Special.colorBomb) {
+        rainbows++;
+      } else if (b.special != Special.none) {
+        bombs++;
+      }
     }
+    game.missionEvent(MissionKind.bombs, bombs);
+    game.missionEvent(MissionKind.rainbow, rainbows);
+    game.missionEvent(MissionKind.cages, res.cageHits.where((h) => h.broke).length);
     for (final h in res.cageHits) {
       if (h.broke) {
         pops.add(PopFx(PopFx.box, Special.none, h.row, h.col));
@@ -472,7 +514,8 @@ class PuzzleController extends ChangeNotifier {
 
   FurnitureKind _rollExtra() {
     final pool = stage.pool;
-    return pool[_rng.nextInt(pool.length)].withRarity(Economy.rollRarity(_rng, stage.number));
+    return pool[_rng.nextInt(pool.length)].withRarity(
+        Economy.rollRarity(_rng, stage.number, bonus: skills.furniturePoints));
   }
 
   /// "그만하기" after the clear: ends the job and keeps everything.

@@ -178,7 +178,7 @@ class WorldPainter extends CustomPainter {
       swing: cat.swing,
       squash: cat.squash,
       hop: cat.hop,
-      look: CatLook.of(cat.breed),
+      look: cat.look,
     );
     if (k != 1) canvas.restore();
   }

@@ -29,7 +29,12 @@ class Economy {
   /// Chance of each rarity (일반, 고급, 희귀, 전설) on [stageNumber].
   /// Stage 1 is 85/13/2/0 and stage 24 is 55/28/13/4, rising evenly in
   /// between. 전설 stays at 0 up to stage 6, then rises evenly to 4%.
-  static List<double> rarityOdds(int stageNumber) {
+  ///
+  /// [bonus] (좋은 가구 확률 skills) moves that many points off 일반.
+  static List<double> rarityOdds(int stageNumber, {int bonus = 0}) =>
+      shiftOdds(_baseRarityOdds(stageNumber), bonus);
+
+  static List<double> _baseRarityOdds(int stageNumber) {
     final n = stageNumber.clamp(1, 24);
     final t = (n - 1) / 23;
     final fine = 0.13 + 0.15 * t;
@@ -39,8 +44,8 @@ class Economy {
     return [1 - fine - rare - legend, fine, rare, legend];
   }
 
-  static Rarity rollRarity(math.Random rng, int stageNumber) {
-    final odds = rarityOdds(stageNumber);
+  static Rarity rollRarity(math.Random rng, int stageNumber, {int bonus = 0}) {
+    final odds = rarityOdds(stageNumber, bonus: bonus);
     var r = rng.nextDouble();
     for (final rarity in Rarity.values) {
       r -= odds[rarity.index];
@@ -81,7 +86,12 @@ class Economy {
   static const _baseStarWeights = [0.0, 50, 28, 15, 5.5, 1.5];
 
   /// Chance of each star rating (index 1..5) for a visiting cat.
-  static List<double> starOdds(int luck) {
+  ///
+  /// [bonus] (고등급 고양이 확률 skills) moves that many points off 1★.
+  static List<double> starOdds(int luck, {int bonus = 0}) =>
+      shiftOdds(_baseStarOdds(luck), bonus, first: 1);
+
+  static List<double> _baseStarOdds(int luck) {
     final w = [
       for (var s = 0; s <= maxStars; s++)
         s == 0 ? 0.0 : _baseStarWeights[s] * (1 + luck * 0.02 * (s - 1)),
@@ -90,8 +100,8 @@ class Economy {
     return [for (final x in w) x / total];
   }
 
-  static int rollStars(math.Random rng, int luck) {
-    final odds = starOdds(luck);
+  static int rollStars(math.Random rng, int luck, {int bonus = 0}) {
+    final odds = starOdds(luck, bonus: bonus);
     var r = rng.nextDouble();
     for (var s = 1; s <= maxStars; s++) {
       r -= odds[s];
@@ -111,10 +121,44 @@ class Economy {
   /// Floor grid size for each house level.
   static const houseSizes = <(int, int)>[(8, 5), (9, 6), (10, 6), (10, 7)];
 
-  /// Gold to expand the house to [level] (1-based; level 1 is the start).
-  static const houseCosts = <int>[0, 0, 800, 3000, 9000];
+  /// Gold for each house's three upgrades (to level 2, 3 and 4). After a
+  /// house's third upgrade the next house opens. Each house costs much
+  /// more than the one before.
+  static const houseCosts = <List<int>>[
+    [1000, 4000, 16000],
+    [30000, 90000, 270000],
+    [500000, 1500000, 4500000],
+  ];
+
+  /// Gold to upgrade house [house] (0-based) to [level] (2..4).
+  static int houseCost(int house, int level) =>
+      houseCosts[house.clamp(0, houseCosts.length - 1)][level - 2];
 
   static int get maxHouseLevel => houseSizes.length;
+
+  /// Houses that can be opened.
+  static const maxHouses = 3;
+
+  /// Lowest share 일반 furniture and 1★ cats can be pushed down to by skills.
+  static const skillFloor = 0.2;
+
+  /// Moves [points] percentage points off the first entry of [odds] onto
+  /// the others, in proportion to their share, keeping the first entry at
+  /// [skillFloor] or more. Entries that are 0 stay 0.
+  static List<double> shiftOdds(List<double> odds, int points, {int first = 0}) {
+    if (points <= 0) return odds;
+    final out = [...odds];
+    final take = math.min(points / 100, math.max(0.0, out[first] - skillFloor));
+    if (take <= 0) return out;
+    final rest = [for (var i = first + 1; i < out.length; i++) out[i]]
+        .fold<double>(0, (a, b) => a + b);
+    if (rest <= 0) return out;
+    out[first] -= take;
+    for (var i = first + 1; i < out.length; i++) {
+      out[i] += take * odds[i] / rest;
+    }
+    return out;
+  }
 
   // ------------------------------------------------------------- stages
 

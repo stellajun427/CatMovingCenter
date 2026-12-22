@@ -1,5 +1,8 @@
+import 'cat_coat.dart';
+import 'cat_skill.dart';
 import 'catalog.dart';
 import 'economy.dart';
+import 'missions.dart';
 
 /// A cat the player owns.
 class OwnedCat {
@@ -11,6 +14,9 @@ class OwnedCat {
     required this.goldGain,
     required this.inHouse,
     required this.arrivedOn,
+    this.skill,
+    this.coat,
+    this.house = 0,
   });
 
   final int id;
@@ -27,6 +33,19 @@ class OwnedCat {
   /// Day it arrived, `yyyy-mm-dd`.
   final String arrivedOn;
 
+  /// Its skill, rolled when it arrived (cats from before skills get one
+  /// the first time the game loads).
+  CatSkill? skill;
+
+  /// Its coat. Cats from before coats have none and keep their breed look.
+  final CatCoat? coat;
+
+  /// Which house it lives in (0 = the first), when [inHouse].
+  int house;
+
+  /// Name of its look, e.g. "민트 젖소" or "치즈 태비".
+  String get coatLabel => coat?.label ?? breed.label;
+
   Map<String, Object?> toJson() => {
         'id': id,
         'name': name,
@@ -35,6 +54,9 @@ class OwnedCat {
         'goldGain': goldGain,
         'inHouse': inHouse,
         'arrivedOn': arrivedOn,
+        'skill': skill?.name,
+        'coat': coat?.key,
+        'house': house,
       };
 
   static OwnedCat fromJson(Map<String, Object?> j) => OwnedCat(
@@ -46,6 +68,9 @@ class OwnedCat {
         goldGain: (j['goldGain'] as num).toInt(),
         inHouse: j['inHouse'] as bool? ?? false,
         arrivedOn: j['arrivedOn'] as String? ?? '',
+        skill: CatSkill.values.where((k) => k.name == j['skill']).firstOrNull,
+        coat: CatCoat.fromKey(j['coat'] as String?),
+        house: (j['house'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -65,6 +90,24 @@ class PlacedRecord {
     return PlacedRecord(
         kind, (j['x'] as num).toInt(), (j['y'] as num).toInt());
   }
+}
+
+/// One house: its size step and its furniture layout.
+class HouseSave {
+  HouseSave({this.level = 1, List<PlacedRecord>? placed}) : placed = placed ?? [];
+  int level;
+  List<PlacedRecord> placed;
+
+  Map<String, Object?> toJson() =>
+      {'level': level, 'placed': [for (final p in placed) p.toJson()]};
+
+  static HouseSave fromJson(Map<String, Object?> j) => HouseSave(
+        level: ((j['level'] as num?)?.toInt() ?? 1).clamp(1, Economy.maxHouseLevel),
+        placed: [
+          for (final p in (j['placed'] as List?) ?? const [])
+            ?PlacedRecord.fromJson((p as Map).cast<String, Object?>()),
+        ],
+      );
 }
 
 /// Everything that is saved between app launches.
@@ -88,10 +131,20 @@ class SaveData {
     for (final k in FurnitureKind.values) k: 1,
   };
 
-  /// Furniture layout of the house.
-  List<PlacedRecord> placed = [];
+  /// The houses opened so far (a new one opens after the last one's third
+  /// upgrade), and the one shown on the home screen.
+  final List<HouseSave> houses = [HouseSave()];
+  int currentHouse = 0;
 
-  int houseLevel = 1;
+  HouseSave get house => houses[currentHouse];
+
+  /// Furniture layout of the house on screen.
+  List<PlacedRecord> get placed => house.placed;
+  set placed(List<PlacedRecord> v) => house.placed = v;
+
+  /// Size step of the house on screen.
+  int get houseLevel => house.level;
+  set houseLevel(int v) => house.level = v;
 
   final List<OwnedCat> cats = [];
   int nextCatId = 1;
@@ -134,6 +187,12 @@ class SaveData {
   String? punchGoldDay;
   int punchGoldToday = 0;
 
+  /// Day today's missions belong to, the missions, and whether the
+  /// all-done diamonds were given.
+  String? missionDay;
+  List<Mission> missions = [];
+  bool missionBonusClaimed = false;
+
   /// A new game: a rug and a cushion set out, and one cheese tabby at home.
   factory SaveData.fresh(String today) {
     final s = SaveData();
@@ -151,11 +210,20 @@ class SaveData {
       goldGain: 5,
       inHouse: true,
       arrivedOn: today,
+      skill: CatSkill.time,
     ));
     return s;
   }
 
-  List<OwnedCat> get houseCats => cats.where((c) => c.inHouse).toList();
+  /// Cats living in the house on screen.
+  List<OwnedCat> get houseCats => catsIn(currentHouse);
+
+  /// Cats living in [house].
+  List<OwnedCat> catsIn(int house) =>
+      cats.where((c) => c.inHouse && c.house == house).toList();
+
+  /// Cats living in any house.
+  List<OwnedCat> get allHouseCats => cats.where((c) => c.inHouse).toList();
   List<OwnedCat> get storedCats => cats.where((c) => !c.inHouse).toList();
 
   Map<String, Object?> toJson() => {
@@ -164,8 +232,8 @@ class SaveData {
         'goldFraction': goldFraction,
         'counts': {for (final e in counts.entries) e.key.name: e.value},
         'levels': {for (final e in levels.entries) e.key.name: e.value},
-        'placed': [for (final p in placed) p.toJson()],
-        'houseLevel': houseLevel,
+        'houses': [for (final h in houses) h.toJson()],
+        'currentHouse': currentHouse,
         'cats': [for (final c in cats) c.toJson()],
         'nextCatId': nextCatId,
         'lastVisitDay': lastVisitDay,
@@ -182,6 +250,9 @@ class SaveData {
         'callsToday': callsToday,
         'punchGoldDay': punchGoldDay,
         'punchGoldToday': punchGoldToday,
+        'missionDay': missionDay,
+        'missions': [for (final m in missions) m.toJson()],
+        'missionBonusClaimed': missionBonusClaimed,
         'offers': {
           for (final e in offers.entries)
             '${e.key}': [for (final k in e.value) k.name],
@@ -199,12 +270,26 @@ class SaveData {
       s.levels[k] = ((levels[k.name] as num?)?.toInt() ?? 1)
           .clamp(1, Economy.maxFurnitureLevel);
     }
-    s.placed = [
-      for (final p in (j['placed'] as List?) ?? const [])
-        ?PlacedRecord.fromJson((p as Map).cast<String, Object?>()),
-    ];
-    s.houseLevel =
-        ((j['houseLevel'] as num?)?.toInt() ?? 1).clamp(1, Economy.maxHouseLevel);
+    final houses = j['houses'] as List?;
+    if (houses != null && houses.isNotEmpty) {
+      s.houses
+        ..clear()
+        ..addAll([
+          for (final h in houses.take(Economy.maxHouses))
+            HouseSave.fromJson((h as Map).cast<String, Object?>()),
+        ]);
+    } else {
+      // Saves from before the second house: one house.
+      s.houses.first
+        ..level = ((j['houseLevel'] as num?)?.toInt() ?? 1)
+            .clamp(1, Economy.maxHouseLevel)
+        ..placed = [
+          for (final p in (j['placed'] as List?) ?? const [])
+            ?PlacedRecord.fromJson((p as Map).cast<String, Object?>()),
+        ];
+    }
+    s.currentHouse =
+        ((j['currentHouse'] as num?)?.toInt() ?? 0).clamp(0, s.houses.length - 1);
     for (final c in (j['cats'] as List?) ?? const []) {
       s.cats.add(OwnedCat.fromJson((c as Map).cast<String, Object?>()));
     }
@@ -235,13 +320,20 @@ class SaveData {
     s.callsToday = (j['callsToday'] as num?)?.toInt() ?? 0;
     s.punchGoldDay = j['punchGoldDay'] as String?;
     s.punchGoldToday = (j['punchGoldToday'] as num?)?.toInt() ?? 0;
-    // Never more cats in the house than fit.
-    var inHouse = 0;
+    s.missionDay = j['missionDay'] as String?;
+    s.missions = [
+      for (final m in (j['missions'] as List?) ?? const [])
+        ?Mission.fromJson((m as Map).cast<String, Object?>()),
+    ];
+    s.missionBonusClaimed = j['missionBonusClaimed'] as bool? ?? false;
+    // Never more cats in a house than fit, and only in houses that exist.
+    final inHouse = <int, int>{};
     for (final c in s.cats) {
-      if (c.inHouse) {
-        inHouse++;
-        if (inHouse > Economy.maxCatsInHouse) c.inHouse = false;
-      }
+      if (!c.inHouse) continue;
+      if (c.house < 0 || c.house >= s.houses.length) c.house = 0;
+      final n = (inHouse[c.house] ?? 0) + 1;
+      inHouse[c.house] = n;
+      if (n > Economy.maxCatsInHouse) c.inHouse = false;
     }
     return s;
   }

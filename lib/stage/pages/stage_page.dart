@@ -128,6 +128,7 @@ class _StagePageState extends State<StagePage> {
                       refreshCost: c.refreshCost(selected),
                       canRefresh: c.canRefresh(selected),
                       note: c.note,
+                      skills: c.game.skillBonus.lines,
                       onRefresh: c.refresh,
                       onClose: c.close,
                       onStart: () {
@@ -255,7 +256,11 @@ class _StageDetail extends StatelessWidget {
     required this.onRefresh,
     required this.onClose,
     required this.onStart,
+    this.skills = const [],
   });
+
+  /// What the cats in the house add to this stage.
+  final List<String> skills;
 
   final StageDef stage;
   final bool cleared;
@@ -289,6 +294,26 @@ class _StageDetail extends StatelessWidget {
               Text('블럭 ${stage.colors}색', style: gameText(13.5)),
             ],
           ),
+          if (skills.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              key: const ValueKey('stage-skills'),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: Palette.yellow.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                children: [
+                  Text('고양이 스킬', style: gameText(12.5, weight: FontWeight.w900)),
+                  const SizedBox(height: 2),
+                  Text(skills.join(' · '),
+                      textAlign: TextAlign.center, style: gameText(12, color: Palette.text)),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           Text('오늘 옮길 가구', style: gameText(13, weight: FontWeight.w900)),
           const SizedBox(height: 6),

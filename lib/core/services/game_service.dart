@@ -1,7 +1,10 @@
 import 'dart:math' as math;
 
+import '../models/cat_coat.dart';
+import '../models/cat_skill.dart';
 import '../models/catalog.dart';
 import '../models/economy.dart';
+import '../models/missions.dart';
 import '../models/save_data.dart';
 import '../models/stage_data.dart';
 
@@ -34,33 +37,42 @@ class GameService {
 
   // ------------------------------------------------------------ house stats
 
-  double comfort(SaveData s) => s.placed.fold(
-      0.0, (sum, p) => sum + Economy.comfort(p.kind, s.levels[p.kind]!));
+  /// Comfort of the house on screen.
+  double comfort(SaveData s) => comfortOf(s, s.currentHouse);
 
-  int luck(SaveData s) =>
-      s.placed.fold(0, (sum, p) => sum + Economy.luck(p.kind, s.levels[p.kind]!));
+  /// Comfort of house [house]: only its own furniture counts.
+  double comfortOf(SaveData s, int house) => house < 0 || house >= s.houses.length
+      ? 0
+      : s.houses[house].placed.fold(
+          0.0, (sum, p) => sum + Economy.comfort(p.kind, s.levels[p.kind]!));
+
+  /// Luck from the furniture in every house.
+  int luck(SaveData s) => s.houses.fold(
+      0,
+      (sum, h) =>
+          sum + h.placed.fold(0, (t, p) => t + Economy.luck(p.kind, s.levels[p.kind]!)));
 
   double catPerMinute(SaveData s, OwnedCat cat) =>
-      Economy.catGoldPerMinute(cat.goldGain, comfort(s));
+      Economy.catGoldPerMinute(cat.goldGain, comfortOf(s, cat.house));
 
-  double housePerMinute(SaveData s) => s.houseCats
+  /// Gold per minute from the cats in every house.
+  double housePerMinute(SaveData s) => s.allHouseCats
       .fold(0.0, (sum, c) => sum + catPerMinute(s, c));
 
-  /// Cats in the house earn gold for [seconds]. Returns how many whole coins
+  /// Cats in the houses earn gold for [seconds]. Returns how many whole coins
   /// each cat brought in (for the "+N" bubbles); the total is added to gold.
   Map<int, int> earn(SaveData s, double seconds) {
-    final cats = s.houseCats;
+    final cats = s.allHouseCats;
     if (cats.isEmpty || seconds <= 0) return const {};
-    final c = comfort(s);
     final shares = <int, double>{
-      for (final cat in cats)
-        cat.id: Economy.catGoldPerMinute(cat.goldGain, c) * seconds / 60,
+      for (final cat in cats) cat.id: catPerMinute(s, cat) * seconds / 60,
     };
     final total = shares.values.fold(0.0, (a, b) => a + b) + s.goldFraction;
     final paid = total.floor();
     s.goldFraction = total - paid;
     s.gold += paid;
     if (paid == 0) return const {};
+    addMission(s, MissionKind.catGold, paid);
     // Split the coins between the cats for display.
     final sum = shares.values.fold(0.0, (a, b) => a + b);
     final out = <int, int>{};
@@ -119,6 +131,7 @@ class GameService {
     s.upgradeKind = kind;
     s.upgradeDoneMillis =
         nowMillis + Economy.upgradeTime(kind, next).inMilliseconds;
+    addMission(s, MissionKind.upgrade, 1);
     return true;
   }
 
@@ -158,13 +171,34 @@ class GameService {
 
   int? nextHouseCost(SaveData s) => s.houseLevel >= Economy.maxHouseLevel
       ? null
-      : Economy.houseCosts[s.houseLevel + 1];
+      : Economy.houseCost(s.currentHouse, s.houseLevel + 1);
 
+  /// Upgrades the house on screen. After the last house's third upgrade
+  /// the next house opens (up to [Economy.maxHouses]).
   bool expandHouse(SaveData s) {
     final cost = nextHouseCost(s);
     if (cost == null || s.gold < cost) return false;
     s.gold -= cost;
     s.houseLevel++;
+    openNextHouse(s);
+    return true;
+  }
+
+  /// Opens a new house when the last one has had all its upgrades.
+  /// Returns true if it did.
+  bool openNextHouse(SaveData s) {
+    if (s.houses.length >= Economy.maxHouses) return false;
+    if (s.houses.last.level < Economy.maxHouseLevel) return false;
+    s.houses.add(HouseSave());
+    return true;
+  }
+
+  /// Shows another house on the home screen.
+  bool showHouse(SaveData s, int house) {
+    if (house < 0 || house >= s.houses.length || house == s.currentHouse) {
+      return false;
+    }
+    s.currentHouse = house;
     return true;
   }
 
@@ -183,7 +217,7 @@ class GameService {
   }
 
   OwnedCat makeVisitor(SaveData s, String today) {
-    final stars = Economy.rollStars(_rng, luck(s));
+    final stars = Economy.rollStars(_rng, luck(s), bonus: skillBonus(s).catPoints);
     final used = s.cats.map((c) => c.name).toSet();
     final free = catNames.where((n) => !used.contains(n)).toList();
     final name = free.isEmpty
@@ -193,22 +227,63 @@ class GameService {
     final owned = s.cats.map((c) => c.breed).toSet();
     final fresh = CatBreed.values.where((b) => !owned.contains(b)).toList();
     final breeds = fresh.isEmpty ? CatBreed.values : fresh;
+    final home = freeHouse(s);
     return OwnedCat(
       id: s.nextCatId++,
       name: name,
       breed: breeds[_rng.nextInt(breeds.length)],
       stars: stars,
       goldGain: Economy.rollGoldGain(_rng, stars),
-      inHouse: s.houseCats.length < Economy.maxCatsInHouse,
+      inHouse: home != null,
+      house: home ?? 0,
       arrivedOn: today,
+      skill: CatSkillInfo.roll(_rng, stars),
+      coat: CatCoat.roll(_rng, stars,
+          owned: {for (final c in s.cats) ?c.coat}),
     );
   }
 
-  bool putInHouse(SaveData s, int catId) {
+  /// A house with room for a cat: the one on screen first, then the others.
+  int? freeHouse(SaveData s) {
+    if (s.houseCats.length < Economy.maxCatsInHouse) return s.currentHouse;
+    for (var h = 0; h < s.houses.length; h++) {
+      if (s.catsIn(h).length < Economy.maxCatsInHouse) return h;
+    }
+    return null;
+  }
+
+  /// Gives a skill to every cat that has none yet (cats from before skills).
+  /// Returns true if any cat got one.
+  bool ensureSkills(SaveData s) {
+    var changed = false;
+    for (final c in s.cats) {
+      if (c.skill == null) {
+        c.skill = CatSkillInfo.roll(_rng, c.stars);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  /// What the skills of the cats living in houses add up to.
+  SkillBonus skillBonus(SaveData s) {
+    final b = SkillBonus();
+    for (final c in s.allHouseCats) {
+      final k = c.skill;
+      if (k != null) b.add(k, c.stars);
+    }
+    return b;
+  }
+
+  /// Moves a stored cat into [house] (the house on screen by default).
+  bool putInHouse(SaveData s, int catId, {int? house}) {
+    final h = house ?? s.currentHouse;
     final cat = s.cats.where((c) => c.id == catId).firstOrNull;
     if (cat == null || cat.inHouse) return false;
-    if (s.houseCats.length >= Economy.maxCatsInHouse) return false;
+    if (h < 0 || h >= s.houses.length) return false;
+    if (s.catsIn(h).length >= Economy.maxCatsInHouse) return false;
     cat.inHouse = true;
+    cat.house = h;
     return true;
   }
 
@@ -219,12 +294,13 @@ class GameService {
     return true;
   }
 
-  /// Swap a stored cat with one in the house.
+  /// Swap a stored cat with one in a house.
   bool swap(SaveData s, int storedId, int houseId) {
     final a = s.cats.where((c) => c.id == storedId).firstOrNull;
     final b = s.cats.where((c) => c.id == houseId).firstOrNull;
     if (a == null || b == null || a.inHouse || !b.inHouse) return false;
     a.inHouse = true;
+    a.house = b.house;
     b.inHouse = false;
     return true;
   }
@@ -322,8 +398,58 @@ class GameService {
   bool usePunch(SaveData s) {
     if (s.punches <= 0) return false;
     s.punches--;
+    addMission(s, MissionKind.punch, 1);
     return true;
   }
+
+  // ------------------------------------------------------------ missions
+
+  /// Draws three new missions at the start of each day. Returns true if
+  /// it did.
+  bool refreshMissions(SaveData s, String today) {
+    if (s.missionDay == today && s.missions.isNotEmpty) return false;
+    s.missionDay = today;
+    s.missions = Missions.roll(_rng);
+    s.missionBonusClaimed = false;
+    return true;
+  }
+
+  /// Counts [n] toward today's missions of [kind].
+  void addMission(SaveData s, MissionKind kind, int n) {
+    if (n <= 0) return;
+    for (final m in s.missions) {
+      if (m.kind == kind && !m.claimed && !m.done) {
+        m.progress = (m.progress + n).clamp(0, kind.target);
+      }
+    }
+  }
+
+  /// Takes the gold for finished mission [index]. Returns the gold, or null.
+  int? claimMission(SaveData s, int index) {
+    if (index < 0 || index >= s.missions.length) return null;
+    final m = s.missions[index];
+    if (!m.claimable) return null;
+    m.claimed = true;
+    s.gold += m.kind.reward;
+    return m.kind.reward;
+  }
+
+  bool missionBonusReady(SaveData s) =>
+      !s.missionBonusClaimed &&
+      s.missions.isNotEmpty &&
+      s.missions.every((m) => m.claimed);
+
+  /// Takes the diamonds for claiming all of today's missions.
+  int? claimMissionBonus(SaveData s) {
+    if (!missionBonusReady(s)) return null;
+    s.missionBonusClaimed = true;
+    s.diamonds += Missions.bonusDiamonds;
+    return Missions.bonusDiamonds;
+  }
+
+  /// Something on the mission card can be taken now.
+  bool missionClaimable(SaveData s) =>
+      s.missions.any((m) => m.claimable) || missionBonusReady(s);
 
   // ------------------------------------------------------------ stages
 
@@ -343,7 +469,7 @@ class GameService {
 
   /// Draws a furniture list for [stage] from its pool. Each piece's
   /// rarity is rolled on its own; later stages give rarer pieces more often.
-  List<FurnitureKind> rollOffer(StageDef stage) {
+  List<FurnitureKind> rollOffer(StageDef stage, {int bonus = 0}) {
     final pool = stage.pool;
     final out = <FurnitureKind>[];
     while (out.length < StageDef.goal) {
@@ -354,19 +480,20 @@ class GameService {
           out.any((x) => x.base == FurnitureKind.catHouse)) {
         continue;
       }
-      out.add(k.withRarity(Economy.rollRarity(_rng, stage.number)));
+      out.add(k.withRarity(Economy.rollRarity(_rng, stage.number, bonus: bonus)));
     }
     return out;
   }
 
   /// Draws new lists for every stage once a day. Returns true if it did.
   bool refreshOffers(SaveData s, String today) {
+    final bonus = skillBonus(s).furniturePoints;
     if (s.offersDay == today) {
       // Stages added since today's lists were drawn get one now.
       var added = false;
       for (final st in StageDef.all) {
         if (s.offers[st.number] == null) {
-          s.offers[st.number] = rollOffer(st);
+          s.offers[st.number] = rollOffer(st, bonus: bonus);
           added = true;
         }
       }
@@ -374,7 +501,7 @@ class GameService {
     }
     s.offersDay = today;
     for (final st in StageDef.all) {
-      s.offers[st.number] = rollOffer(st);
+      s.offers[st.number] = rollOffer(st, bonus: bonus);
     }
     return true;
   }
@@ -392,9 +519,10 @@ class GameService {
     if (s.gold < stage.refreshCost) return false;
     s.gold -= stage.refreshCost;
     final old = s.offers[stage.number];
-    var next = rollOffer(stage);
+    final bonus = skillBonus(s).furniturePoints;
+    var next = rollOffer(stage, bonus: bonus);
     for (var i = 0; i < 8 && old != null && _same(next, old); i++) {
-      next = rollOffer(stage);
+      next = rollOffer(stage, bonus: bonus);
     }
     s.offers[stage.number] = next;
     return true;
@@ -415,9 +543,18 @@ class GameService {
       diamonds = Economy.firstClearDiamonds(stage.number);
       s.diamonds += diamonds;
     }
-    final gold = Economy.clearReward(stage.number, secondsLeft);
+    final base = Economy.clearReward(stage.number, secondsLeft);
+    final gold = (base * (1 + skillBonus(s).goldPercent / 100)).round();
     s.gold += gold;
+    addMission(s, MissionKind.clearStages, 1);
+    addMission(s, MissionKind.moveFurniture, collected.length);
     return ClearReward(gold, diamonds);
+  }
+
+  /// A piece moved after the stage was already cleared.
+  void extraFurniture(SaveData s, FurnitureKind kind) {
+    addFurniture(s, [kind]);
+    addMission(s, MissionKind.moveFurniture, 1);
   }
 
   /// Extra furniture moved after the stage was already cleared.

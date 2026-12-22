@@ -5,6 +5,7 @@ import '../core/korean.dart';
 import '../core/models/economy.dart';
 import '../core/models/save_data.dart';
 import 'game_ui.dart';
+import '../painters/cat_look.dart';
 
 /// The shop: diamond packs and gold for diamonds.
 class ShopCard extends StatelessWidget {
@@ -295,7 +296,7 @@ class AdoptCard extends StatelessWidget {
           Text('${withParticle(cat.name, '을', '를')} 입양 보낼까요?',
               textAlign: TextAlign.center, style: gameText(19, weight: FontWeight.w900)),
           const SizedBox(height: 8),
-          CatPortrait(breed: cat.breed, size: 80),
+          CatPortrait(look: CatLook.ofCat(cat), size: 80),
           StarRow(stars: cat.stars, size: 18),
           const SizedBox(height: 8),
           Row(

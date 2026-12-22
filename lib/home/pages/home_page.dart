@@ -9,6 +9,8 @@ import '../../app/palette.dart';
 import '../../core/controllers/game_controller.dart';
 import '../../core/korean.dart';
 import '../../core/models/catalog.dart';
+import '../../core/models/cat_skill.dart';
+import '../../core/models/missions.dart';
 import '../../core/models/economy.dart';
 import '../../core/models/save_data.dart';
 import '../../game/house_geometry.dart';
@@ -19,6 +21,7 @@ import '../../widgets/game_ui.dart';
 import '../../widgets/shop_cards.dart';
 import '../controllers/home_controller.dart';
 import '../models/home_model.dart';
+import '../../painters/cat_look.dart';
 
 /// The cats' house: cats wander and earn gold, the 가구 tab places and
 /// upgrades furniture, and the nav bar leads to moving jobs and the cat list.
@@ -217,6 +220,46 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                 ),
               ),
             ),
+            // Daily missions.
+            Positioned(
+              top: padding.top + 56,
+              left: 12,
+              child: _MissionButton(dot: _game.missionClaimable, onTap: c.openMissions),
+            ),
+            // Arrows between houses.
+            if (_game.houseCount > 1) ...[
+              Positioned(
+                left: 4,
+                top: g.body.center.dy - 22,
+                child: RoundIconButton(
+                  key: const ValueKey('house-prev'),
+                  icon: Icons.chevron_left_rounded,
+                  onTap: () => c.switchHouse(-1),
+                ),
+              ),
+              Positioned(
+                right: 4,
+                top: g.body.center.dy - 22,
+                child: RoundIconButton(
+                  key: const ValueKey('house-next'),
+                  icon: Icons.chevron_right_rounded,
+                  onTap: () => c.switchHouse(1),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                top: (g.body.bottom + 4).clamp(0.0, size.height - 30),
+                child: IgnorePointer(
+                  child: Center(
+                    child: _HouseLabel(
+                      key: const ValueKey('house-label'),
+                      text: '${_game.currentHouse + 1}번 집 · ${_game.houseCount}채',
+                    ),
+                  ),
+                ),
+              ),
+            ],
             if (selected != null)
               Builder(builder: (context) {
                 final r = g.visualRect(selected);
@@ -320,6 +363,19 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
               Positioned.fill(child: Scrim(onTap: c.cancelAdopt)),
               Center(
                 child: AdoptCard(cat: adoptCat, onYes: c.confirmAdopt, onNo: c.cancelAdopt),
+              ),
+            ],
+            if (c.missionsOpen) ...[
+              Positioned.fill(child: Scrim(onTap: c.closeMissions)),
+              Center(
+                child: _MissionCard(
+                  missions: _game.missions,
+                  bonusReady: _game.missionBonusReady,
+                  bonusClaimed: _game.missionBonusClaimed,
+                  onClaim: c.claimMission,
+                  onBonus: c.claimMissionBonus,
+                  onClose: c.closeMissions,
+                ),
               ),
             ],
             if (attendance != null) ...[
@@ -456,7 +512,7 @@ class _CatStatCard extends StatelessWidget {
       closeKey: const ValueKey('cat-stats-close'),
       child: Row(
         children: [
-          CatPortrait(breed: cat.breed, size: 70, happy: true),
+          CatPortrait(look: CatLook.ofCat(cat), size: 70, happy: true),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -467,7 +523,7 @@ class _CatStatCard extends StatelessWidget {
                   children: [
                     Flexible(child: Text(cat.name, style: gameText(19, weight: FontWeight.w900))),
                     const SizedBox(width: 6),
-                    Text(cat.breed.label, style: gameText(12, color: Palette.textSoft)),
+                    Text(cat.coatLabel, style: gameText(12, color: Palette.textSoft)),
                   ],
                 ),
                 const SizedBox(height: 2),
@@ -486,6 +542,10 @@ class _CatStatCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text('기본 ${cat.goldGain}/분 · 가구 보너스 +$bonusPercent%',
                     style: gameText(11.5, color: Palette.textSoft)),
+                if (cat.skill != null) ...[
+                  const SizedBox(height: 4),
+                  _SkillLine(skill: cat.skill!, stars: cat.stars),
+                ],
                 const SizedBox(height: 6),
                 Align(
                   alignment: Alignment.centerRight,
@@ -782,14 +842,18 @@ class _ArrivalCard extends StatelessWidget {
         children: [
           Text('새 고양이가 찾아왔어요!', style: gameText(18, weight: FontWeight.w900)),
           const SizedBox(height: 8),
-          CatPortrait(breed: cat.breed, size: 110, happy: true),
+          CatPortrait(look: CatLook.ofCat(cat), size: 110, happy: true),
           const SizedBox(height: 6),
           Text(cat.name, style: gameText(22, weight: FontWeight.w900)),
-          Text(cat.breed.label, style: gameText(13, color: Palette.textSoft)),
+          Text(cat.coatLabel, style: gameText(13, color: Palette.textSoft)),
           const SizedBox(height: 4),
           StarRow(stars: cat.stars, size: 22),
           const SizedBox(height: 6),
           Text('골드 획득량 기본 ${cat.goldGain}/분', style: gameText(13.5)),
+          if (cat.skill != null) ...[
+            const SizedBox(height: 4),
+            _SkillLine(skill: cat.skill!, stars: cat.stars),
+          ],
           const SizedBox(height: 4),
           Text(
             cat.inHouse
@@ -807,6 +871,239 @@ class _ArrivalCard extends StatelessWidget {
             big: true,
             onTap: onOk,
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A cat's skill, with what it does at its stars.
+class _SkillLine extends StatelessWidget {
+  const _SkillLine({required this.skill, required this.stars});
+  final CatSkill skill;
+  final int stars;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: Palette.yellow.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.auto_awesome_rounded, size: 14, color: Palette.pinkShadow),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text('스킬 · ${skill.describe(stars)}',
+                style: gameText(12, weight: FontWeight.w900)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Which house is showing.
+class _HouseLabel extends StatelessWidget {
+  const _HouseLabel({super.key, required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      decoration: BoxDecoration(
+        color: Palette.panel.withValues(alpha: 0.9),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Text(text, style: gameText(13, weight: FontWeight.w900)),
+    );
+  }
+}
+
+/// The 미션 button, with a red dot when a reward waits.
+class _MissionButton extends StatelessWidget {
+  const _MissionButton({required this.dot, required this.onTap});
+  final bool dot;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      key: const ValueKey('mission-button'),
+      onTap: onTap,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: Palette.panel,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 4, offset: Offset(0, 2))],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.checklist_rounded, size: 18, color: Palette.pinkShadow),
+                const SizedBox(width: 4),
+                Text('미션', style: gameText(13, weight: FontWeight.w900)),
+              ],
+            ),
+          ),
+          if (dot)
+            Positioned(
+              right: -3,
+              top: -3,
+              child: Container(
+                key: const ValueKey('mission-dot'),
+                width: 12,
+                height: 12,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE5484D),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 2),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Today's three missions and the bonus for finishing all of them.
+class _MissionCard extends StatelessWidget {
+  const _MissionCard({
+    required this.missions,
+    required this.bonusReady,
+    required this.bonusClaimed,
+    required this.onClaim,
+    required this.onBonus,
+    required this.onClose,
+  });
+
+  final List<Mission> missions;
+  final bool bonusReady;
+  final bool bonusClaimed;
+  final void Function(int) onClaim;
+  final VoidCallback onBonus;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopCard(
+      key: const ValueKey('mission-card'),
+      width: 330,
+      onClose: onClose,
+      closeKey: const ValueKey('mission-close'),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('오늘의 미션', textAlign: TextAlign.center, style: gameText(19, weight: FontWeight.w900)),
+          const SizedBox(height: 2),
+          Text('자정에 새 미션으로 바뀌어요',
+              textAlign: TextAlign.center, style: gameText(11.5, color: Palette.textSoft)),
+          const SizedBox(height: 10),
+          for (var i = 0; i < missions.length; i++) ...[
+            _MissionRow(index: i, mission: missions[i], onClaim: () => onClaim(i)),
+            const SizedBox(height: 8),
+          ],
+          Container(
+            key: const ValueKey('mission-bonus'),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: Palette.yellow.withValues(alpha: 0.3),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                const DiamondIcon(size: 18),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text('3개 모두 받으면 다이아 ${Missions.bonusDiamonds}개',
+                      style: gameText(12.5, weight: FontWeight.w900)),
+                ),
+                if (bonusClaimed)
+                  Text('받음', style: gameText(12.5, color: Palette.textSoft))
+                else
+                  PillButton(
+                    key: const ValueKey('mission-bonus-claim'),
+                    label: '받기',
+                    enabled: bonusReady,
+                    color: Palette.pink,
+                    onTap: onBonus,
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MissionRow extends StatelessWidget {
+  const _MissionRow({required this.index, required this.mission, required this.onClaim});
+  final int index;
+  final Mission mission;
+  final VoidCallback onClaim;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = mission.kind;
+    final shown = mission.progress.clamp(0, k.target);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: Palette.panel,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Palette.textSoft.withValues(alpha: 0.2)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(k.title, style: gameText(13.5, weight: FontWeight.w900)),
+                const SizedBox(height: 4),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: shown / k.target,
+                    minHeight: 6,
+                    backgroundColor: Palette.textSoft.withValues(alpha: 0.15),
+                    color: Palette.pink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    Text('$shown/${k.target}', style: gameText(11, color: Palette.textSoft)),
+                    const SizedBox(width: 8),
+                    const CoinIcon(size: 12),
+                    const SizedBox(width: 2),
+                    Text('${k.reward}', style: gameText(11, color: Palette.textSoft)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          if (mission.claimed)
+            Text('받음', style: gameText(12.5, color: Palette.textSoft))
+          else
+            PillButton(
+              key: ValueKey('mission-claim-$index'),
+              label: '받기',
+              enabled: mission.claimable,
+              onTap: onClaim,
+            ),
         ],
       ),
     );

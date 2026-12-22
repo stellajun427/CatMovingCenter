@@ -5,11 +5,13 @@ import '../../app/pages.dart';
 import '../../app/palette.dart';
 import '../../core/korean.dart';
 import '../../core/models/catalog.dart';
+import '../../core/models/cat_skill.dart';
 import '../../core/models/economy.dart';
 import '../../core/models/save_data.dart';
 import '../../widgets/game_ui.dart';
 import '../../widgets/shop_cards.dart';
 import '../controllers/cats_controller.dart';
+import '../../painters/cat_look.dart';
 
 /// "고양이" button: every cat you have, who lives in the house (up to 3)
 /// and who waits in storage.
@@ -64,7 +66,7 @@ class _CatsPageState extends State<CatsPage> {
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
                       children: [
-                        _OddsCard(odds: c.starOdds),
+                        _OddsCard(odds: c.starOdds, skillPoints: c.game.skillBonus.catPoints),
                         if (c.note != null)
                           Padding(
                             padding: const EdgeInsets.only(top: 8),
@@ -76,7 +78,9 @@ class _CatsPageState extends State<CatsPage> {
                         const SizedBox(height: 12),
                         _SectionTitle(
                           icon: Icons.home_rounded,
-                          text: '집에 사는 고양이 ${c.houseCats.length}/${Economy.maxCatsInHouse}',
+                          text: c.game.houseCount > 1
+                              ? '${c.game.currentHouse + 1}번 집 고양이 ${c.houseCats.length}/${Economy.maxCatsInHouse}'
+                              : '집에 사는 고양이 ${c.houseCats.length}/${Economy.maxCatsInHouse}',
                         ),
                         if (swapping != null)
                           Padding(
@@ -99,6 +103,23 @@ class _CatsPageState extends State<CatsPage> {
                                 : _RowAction('보관소로', Icons.inventory_2_rounded, Palette.panel,
                                     () => c.toStorage(cat), 'store-${cat.id}'),
                           ),
+                        for (var h = 0; h < c.game.houseCount; h++)
+                          if (h != c.game.currentHouse) ...[
+                            const SizedBox(height: 10),
+                            _SectionTitle(
+                              icon: Icons.home_work_rounded,
+                              text: '${h + 1}번 집 고양이 ${c.game.catsIn(h).length}/${Economy.maxCatsInHouse}',
+                            ),
+                            if (c.game.catsIn(h).isEmpty) const _Empty(text: '이 집은 비어 있어요'),
+                            for (final cat in c.game.catsIn(h))
+                              _CatRow(
+                                cat: cat,
+                                perMinute: c.perMinute(cat),
+                                onAdopt: c.canAdopt ? () => c.askAdopt(cat) : null,
+                                action: _RowAction('보관소로', Icons.inventory_2_rounded, Palette.panel,
+                                    () => c.toStorage(cat), 'store-${cat.id}'),
+                              ),
+                          ],
                         const SizedBox(height: 14),
                         _SectionTitle(
                           icon: Icons.inventory_2_rounded,
@@ -217,7 +238,7 @@ class _CatRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          CatPortrait(breed: cat.breed, size: 58),
+          CatPortrait(look: CatLook.ofCat(cat), size: 58),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -231,10 +252,15 @@ class _CatRow extends StatelessWidget {
                           style: gameText(16, weight: FontWeight.w900)),
                     ),
                     const SizedBox(width: 5),
-                    Text(cat.breed.label, style: gameText(11.5, color: Palette.textSoft)),
+                    Text(cat.coatLabel, style: gameText(11.5, color: Palette.textSoft)),
                   ],
                 ),
                 StarRow(stars: cat.stars, size: 15),
+                if (cat.skill != null)
+                  Text('스킬 · ${cat.skill!.describe(cat.stars)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: gameText(11.5, color: Palette.pinkShadow, weight: FontWeight.w900)),
                 const SizedBox(height: 2),
                 Row(
                   children: [
@@ -293,8 +319,9 @@ class _CatRow extends StatelessWidget {
 
 /// Tomorrow's visitor: chance of each star rating. Furniture raises it.
 class _OddsCard extends StatelessWidget {
-  const _OddsCard({required this.odds});
+  const _OddsCard({required this.odds, this.skillPoints = 0});
   final List<double> odds;
+  final int skillPoints;
 
   @override
   Widget build(BuildContext context) {
@@ -312,6 +339,10 @@ class _OddsCard extends StatelessWidget {
           const SizedBox(height: 2),
           Text('하루에 한 마리씩 찾아와요. 가구를 강화하면 높은 등급이 잘 와요.',
               style: gameText(11.5, color: Palette.textSoft)),
+          if (skillPoints > 0)
+            Text('고양이 스킬로 높은 등급 확률 +$skillPoints%p가 들어갔어요',
+                key: const ValueKey('odds-skill'),
+                style: gameText(11.5, color: Palette.pinkShadow, weight: FontWeight.w900)),
           const SizedBox(height: 8),
           Row(
             children: [

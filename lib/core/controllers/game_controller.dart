@@ -4,7 +4,9 @@ import 'package:flutter/foundation.dart';
 
 import '../../game/furniture.dart';
 import '../../game/room.dart';
+import '../models/cat_skill.dart';
 import '../models/economy.dart';
+import '../models/missions.dart';
 import '../models/save_data.dart';
 import '../models/stage_data.dart';
 import '../services/game_service.dart';
@@ -30,7 +32,7 @@ class GameController extends ChangeNotifier {
   final bool runTimers;
 
   SaveData _save = SaveData.fresh(dayKey(DateTime.now()));
-  late Room _room = _buildRoom(_save);
+  late List<Room> _rooms = _buildRooms(_save);
   bool _ready = false;
 
   Timer? _payoutTimer;
@@ -50,12 +52,26 @@ class GameController extends ChangeNotifier {
   int payoutSerial = 0;
 
   SaveData get save => _save;
-  Room get room => _room;
+
+  /// The house on the home screen.
+  Room get room => _rooms[_save.currentHouse];
+  Room roomOf(int house) => _rooms[house];
+  int get currentHouse => _save.currentHouse;
+  int get houseCount => _save.houses.length;
   bool get ready => _ready;
   int get gold => _save.gold;
   int get houseLevel => _save.houseLevel;
+  int houseLevelOf(int house) => _save.houses[house].level;
   List<OwnedCat> get cats => List.unmodifiable(_save.cats);
+
+  /// Cats living in the house on screen.
   List<OwnedCat> get houseCats => _save.houseCats;
+
+  /// Cats living in [house].
+  List<OwnedCat> catsIn(int house) => _save.catsIn(house);
+
+  /// Cats living in any house (their skills count).
+  List<OwnedCat> get allHouseCats => _save.allHouseCats;
   List<OwnedCat> get storedCats => _save.storedCats;
   OwnedCat? get nextArrival => _arrivals.firstOrNull;
   int get offlineGold => _offlineGold;
@@ -74,8 +90,14 @@ class GameController extends ChangeNotifier {
   double get goldPerMinute => _service.housePerMinute(_save);
   double catPerMinute(OwnedCat cat) => _service.catPerMinute(_save, cat);
   double get comfort => _service.comfort(_save);
+  double comfortOf(int house) => _service.comfortOf(_save, house);
   int get luck => _service.luck(_save);
-  List<double> get starOdds => Economy.starOdds(luck);
+  SkillBonus get skillBonus => _service.skillBonus(_save);
+  List<double> get starOdds => Economy.starOdds(luck, bonus: skillBonus.catPoints);
+
+  /// Furniture grade odds on [stageNumber] with the cats' skills.
+  List<double> rarityOdds(int stageNumber) =>
+      Economy.rarityOdds(stageNumber, bonus: skillBonus.furniturePoints);
 
   OwnedCat? catById(int id) => _save.cats.where((c) => c.id == id).firstOrNull;
 
@@ -85,7 +107,9 @@ class GameController extends ChangeNotifier {
     final now = _clock();
     final loaded = await _storage.load();
     _save = loaded ?? SaveData.fresh(dayKey(now));
-    _room = _buildRoom(_save);
+    _service.ensureSkills(_save);
+    _service.openNextHouse(_save);
+    _rooms = _buildRooms(_save);
     // Keep the save in step with what actually fits in the room, so comfort
     // and luck count only furniture that is really there.
     _syncPlaced();
@@ -123,6 +147,7 @@ class GameController extends ChangeNotifier {
 
   void _checkVisit(DateTime now) {
     _service.refreshOffers(_save, dayKey(now));
+    _service.refreshMissions(_save, dayKey(now));
     final cat = _service.dailyVisit(_save, now);
     if (cat != null) _arrivals.add(cat);
     final a = _service.attend(_save, dayKey(now));
@@ -194,44 +219,65 @@ class GameController extends ChangeNotifier {
 
   // ------------------------------------------------------------ furniture
 
-  static Room _buildRoom(SaveData s) {
-    final (cols, rows) = Economy.houseSizes[s.houseLevel - 1];
-    final room = Room(cols: cols, rows: rows, owned: s.counts);
-    for (final p in s.placed) {
+  static List<Room> _buildRooms(SaveData s) {
+    final rooms = <Room>[];
+    int elsewhere(int self, FurnitureKind k) {
+      var n = 0;
+      for (var i = 0; i < rooms.length; i++) {
+        if (i != self) n += rooms[i].placedCount(k);
+      }
+      return n;
+    }
+
+    for (var i = 0; i < s.houses.length; i++) {
+      rooms.add(_newRoom(s, i, elsewhere));
+    }
+    return rooms;
+  }
+
+  static Room _newRoom(SaveData s, int i, int Function(int, FurnitureKind) elsewhere) {
+    final h = s.houses[i];
+    final (cols, rows) = Economy.houseSizes[h.level - 1];
+    final room = Room(
+        cols: cols, rows: rows, owned: s.counts, elsewhere: (k) => elsewhere(i, k));
+    for (final p in h.placed) {
       room.place(p.kind, Point(p.x, p.y));
     }
     return room;
   }
 
   void _syncPlaced() {
-    _save.placed = [
-      for (final p in _room.placed) PlacedRecord(p.spec.kind, p.cell.x, p.cell.y),
-    ];
+    for (var i = 0; i < _rooms.length && i < _save.houses.length; i++) {
+      _save.houses[i].placed = [
+        for (final p in _rooms[i].placed)
+          PlacedRecord(p.spec.kind, p.cell.x, p.cell.y),
+      ];
+    }
   }
 
   int owned(FurnitureKind kind) => _save.counts[kind] ?? 0;
   int level(FurnitureKind kind) => _save.levels[kind] ?? 1;
 
   PlacedFurniture? placeAt(FurnitureKind kind, Point<int> cell) {
-    final p = _room.place(kind, cell);
+    final p = room.place(kind, cell);
     if (p != null) _furnitureChanged();
     return p;
   }
 
   PlacedFurniture? placeAnywhere(FurnitureKind kind) {
-    final p = _room.placeAnywhere(kind);
+    final p = room.placeAnywhere(kind);
     if (p != null) _furnitureChanged();
     return p;
   }
 
   bool moveItem(PlacedFurniture item, Point<int> cell) {
-    final ok = _room.move(item, cell);
+    final ok = room.move(item, cell);
     if (ok) _furnitureChanged();
     return ok;
   }
 
   void storeItem(PlacedFurniture item) {
-    _room.remove(item);
+    room.remove(item);
     _furnitureChanged();
   }
 
@@ -271,16 +317,22 @@ class GameController extends ChangeNotifier {
   int? get nextHouseCost => _service.nextHouseCost(_save);
 
   bool expandHouse() {
+    final before = _save.houses.length;
     if (!_service.expandHouse(_save)) return false;
     final (cols, rows) = Economy.houseSizes[_save.houseLevel - 1];
-    _room.resize(cols, rows);
-    _changed();
+    room.resize(cols, rows);
+    if (_save.houses.length > before) _rooms = _buildRooms(_save);
+    _changed(saveNow: true);
     return true;
   }
 
+  /// Shows house [house] on the home screen.
+  bool showHouse(int house) => _done(_service.showHouse(_save, house));
+
   // ------------------------------------------------------------ cats
 
-  bool putInHouse(int id) => _done(_service.putInHouse(_save, id));
+  bool putInHouse(int id, {int? house}) =>
+      _done(_service.putInHouse(_save, id, house: house));
   bool putInStorage(int id) => _done(_service.putInStorage(_save, id));
   bool swapCats(int storedId, int houseId) =>
       _done(_service.swap(_save, storedId, houseId));
@@ -355,8 +407,35 @@ class GameController extends ChangeNotifier {
 
   /// A piece moved after the stage was cleared: kept right away.
   void extraFurniture(FurnitureKind kind) {
-    _service.addFurniture(_save, [kind]);
+    _service.extraFurniture(_save, kind);
     _changed(saveNow: true);
+  }
+
+  // ------------------------------------------------------------ missions
+
+  List<Mission> get missions => _save.missions;
+  bool get missionBonusClaimed => _save.missionBonusClaimed;
+  bool get missionBonusReady => _service.missionBonusReady(_save);
+
+  /// Something on the mission card can be taken now (red dot).
+  bool get missionClaimable => _service.missionClaimable(_save);
+
+  /// Counts something done in a stage toward today's missions.
+  void missionEvent(MissionKind kind, int n) {
+    if (n <= 0) return;
+    _service.addMission(_save, kind, n);
+  }
+
+  int? claimMission(int index) {
+    final gold = _service.claimMission(_save, index);
+    if (gold != null) _changed(saveNow: true);
+    return gold;
+  }
+
+  int? claimMissionBonus() {
+    final d = _service.claimMissionBonus(_save);
+    if (d != null) _changed(saveNow: true);
+    return d;
   }
 
   // ------------------------------------------------------------ saving
