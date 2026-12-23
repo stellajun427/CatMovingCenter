@@ -11,6 +11,7 @@ import '../../widgets/game_ui.dart';
 import '../../widgets/shop_cards.dart';
 import '../controllers/cats_controller.dart';
 import '../../painters/cat_look.dart';
+import '../../core/services/sound.dart';
 
 /// "고양이" button: every cat you have, who lives in the house (up to 3)
 /// and who waits in storage.
@@ -298,7 +299,7 @@ class _CatRow extends StatelessWidget {
                   GestureDetector(
                     key: ValueKey('adopt-${cat.id}'),
                     behavior: HitTestBehavior.opaque,
-                    onTap: onAdopt,
+                    onTap: withClick(onAdopt),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Text('입양 보내기',

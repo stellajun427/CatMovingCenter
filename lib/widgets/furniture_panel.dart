@@ -6,6 +6,7 @@ import '../core/korean.dart';
 import '../game/furniture.dart';
 import '../game/room.dart';
 import 'game_ui.dart';
+import '../core/services/sound.dart';
 
 typedef KindDrag = void Function(FurnitureKind kind, Offset global);
 
@@ -263,7 +264,7 @@ class _RarityTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => GestureDetector(
-        onTap: onTap,
+        onTap: withClick(onTap),
         behavior: HitTestBehavior.opaque,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),

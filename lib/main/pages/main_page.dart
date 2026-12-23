@@ -10,6 +10,7 @@ import '../../game/cat.dart';
 import '../../painters/cat_art.dart';
 import '../../painters/scenery_art.dart';
 import '../controllers/main_controller.dart';
+import '../../core/services/sound.dart';
 
 /// 메인 페이지: logo and a cat peeking out of a moving box. Tap to start.
 class MainPage extends StatefulWidget {
@@ -55,7 +56,7 @@ class _MainPageState extends State<MainPage> with SingleTickerProviderStateMixin
       body: GestureDetector(
         key: const ValueKey('title-tap'),
         behavior: HitTestBehavior.opaque,
-        onTap: _start,
+        onTap: withClick(_start),
         child: Stack(
           fit: StackFit.expand,
           children: [

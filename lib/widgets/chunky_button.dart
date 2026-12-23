@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app/palette.dart';
+import '../core/services/sound.dart';
 
 /// A soft, chunky "3D" button that squishes when pressed.
 class ChunkyButton extends StatefulWidget {
@@ -40,6 +41,7 @@ class _ChunkyButtonState extends State<ChunkyButton> {
       onTapCancel: () => setState(() => _down = false),
       onTapUp: (_) {
         setState(() => _down = false);
+        Sound.click();
         widget.onTap();
       },
       child: AnimatedScale(

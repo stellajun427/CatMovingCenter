@@ -361,6 +361,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('mission-close')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-button')));
+    await tester.pumpAndSettle();
+    await shot(tester, '31_settings');
+    await tester.tap(find.byKey(const ValueKey('settings-close')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('nav-cats')));
     await tester.pumpAndSettle();
     await shot(tester, '27_cats_houses');

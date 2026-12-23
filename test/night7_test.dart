@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:cat_moving_center/game/furniture.dart';
+import 'package:cat_moving_center/core/models/save_data.dart';
 import 'package:cat_moving_center/game/cat.dart';
 import 'package:cat_moving_center/game/house_geometry.dart';
 import 'package:cat_moving_center/game/room.dart';
@@ -60,5 +62,22 @@ void main() {
     for (var c = p.col; c < p.col + p.w; c++) {
       expect(b.tile(1, c), isNotNull);
     }
+  });
+
+  test('settings are saved with the game', () {
+    final s = SaveData.fresh('2026-12-24');
+    expect(s.soundOn, isTrue);
+    expect(s.vibrationOn, isTrue);
+    s.soundOn = false;
+    s.soundVolume = 0.35;
+    s.vibrationOn = false;
+    final back = SaveData.fromJson(jsonDecode(jsonEncode(s.toJson())) as Map<String, Object?>);
+    expect(back.soundOn, isFalse);
+    expect(back.soundVolume, closeTo(0.35, 1e-9));
+    expect(back.vibrationOn, isFalse);
+    // Older saves have no settings: sound and vibration start on.
+    final old = SaveData.fromJson({'gold': 5});
+    expect(old.soundOn, isTrue);
+    expect(old.soundVolume, closeTo(0.8, 1e-9));
   });
 }

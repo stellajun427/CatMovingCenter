@@ -16,6 +16,7 @@ import '../../painters/world_painter.dart';
 import '../models/home_model.dart';
 import '../services/home_service.dart';
 import '../../painters/cat_look.dart';
+import '../../core/services/sound.dart';
 
 /// Everything that happens in the house: cats walking around, dragging
 /// cats and furniture, the 가구 tab, and the pop-up cards.
@@ -201,7 +202,9 @@ class HomeController extends ChangeNotifier {
 
   /// Android back: close whatever is open. Returns false if nothing was.
   bool back() {
-    if (_missionsOpen) {
+    if (_settingsOpen) {
+      _settingsOpen = false;
+    } else if (_missionsOpen) {
       _missionsOpen = false;
     } else if (_shopOpen) {
       _shopOpen = false;
@@ -229,6 +232,7 @@ class HomeController extends ChangeNotifier {
       _statCatId != null ||
       _shopOpen ||
       _missionsOpen ||
+      _settingsOpen ||
       _callAsk ||
       _adoptId != null;
 
@@ -259,6 +263,7 @@ class HomeController extends ChangeNotifier {
     final cat = _catAt(p);
     if (cat != null) {
       cat.pet();
+      Sound.play(Sfx.meow);
       _statCatId = cat.id;
       _detailKind = null;
       notifyListeners();
@@ -636,6 +641,24 @@ class HomeController extends ChangeNotifier {
   // ------------------------------------------------------------ missions
 
   bool _missionsOpen = false;
+
+  // ------------------------------------------------------------ settings
+
+  bool _settingsOpen = false;
+  bool get settingsOpen => _settingsOpen;
+
+  void openSettings() {
+    _settingsOpen = true;
+    _statCatId = null;
+    _detailKind = null;
+    notifyListeners();
+  }
+
+  void closeSettings() {
+    _settingsOpen = false;
+    notifyListeners();
+  }
+
   bool get missionsOpen => _missionsOpen;
 
   void openMissions() {

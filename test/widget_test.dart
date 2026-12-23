@@ -1,9 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:cat_moving_center/core/controllers/game_controller.dart';
 import 'package:cat_moving_center/core/models/catalog.dart';
 import 'package:cat_moving_center/core/models/stage_data.dart';
+import 'package:cat_moving_center/core/services/sound.dart';
 import 'package:cat_moving_center/core/services/storage_service.dart';
 import 'package:cat_moving_center/home/pages/home_page.dart';
 import 'package:cat_moving_center/main.dart';
@@ -401,5 +403,57 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('detail-rarity')), findsOneWidget);
     expect(find.text('황금 소파'), findsWidgets);
+  });
+
+  testWidgets('settings: gear at the top right turns sound and vibration off and on', (tester) async {
+    final played = <String>[];
+    const channel = MethodChannel('cat_moving_center/sound');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      played.add((call.arguments as Map)['name'] as String);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null));
+    final game = await openHome(tester);
+    final gear = tester.getCenter(find.byKey(const ValueKey('settings-button')));
+    expect(gear.dx, greaterThan(tester.view.physicalSize.width / tester.view.devicePixelRatio * 0.8));
+    await tester.tap(find.byKey(const ValueKey('settings-button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-card')), findsOneWidget);
+    expect(played, contains('click'));
+    expect(game.soundOn, isTrue);
+    await tester.tap(find.byKey(const ValueKey('settings-sound')));
+    await tester.pumpAndSettle();
+    expect(game.soundOn, isFalse);
+    expect(Sound.on, isFalse);
+    await tester.tap(find.byKey(const ValueKey('settings-vibration')));
+    await tester.pumpAndSettle();
+    expect(game.vibrationOn, isFalse);
+    await tester.tap(find.byKey(const ValueKey('settings-sound')));
+    await tester.pumpAndSettle();
+    expect(game.soundOn, isTrue);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settings-card')), findsNothing);
+    expect(find.byType(HomePage), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('settings-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-close')));
+    await tester.pumpAndSettle();
+    // A tap on a cat says meow.
+    played.clear();
+    final home = tester.state(find.byType(HomePage)) as dynamic;
+    final Offset anchor = home.c.cats.first.anchor as Offset;
+    await tester.tapAt(anchor - const Offset(0, 20));
+    await tester.pumpAndSettle();
+    expect(played.where((n) => n.startsWith('meow')), isNotEmpty);
+    // Turned off, nothing plays.
+    game.setSoundOn(false);
+    played.clear();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-button')));
+    await tester.pumpAndSettle();
+    expect(played, isEmpty);
+    game.setSoundOn(true);
   });
 }

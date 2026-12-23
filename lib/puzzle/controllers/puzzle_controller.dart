@@ -9,6 +9,7 @@ import '../../core/models/economy.dart';
 import '../../core/models/missions.dart';
 import '../../core/models/stage_data.dart';
 import '../../core/services/game_service.dart';
+import '../../core/services/sound.dart';
 import '../models/board.dart';
 import '../models/puzzle_fx.dart';
 import '../services/puzzle_service.dart';
@@ -374,10 +375,13 @@ class PuzzleController extends ChangeNotifier {
           junkCleared++;
           junkGold += p.junk!.gold;
           game.bonusGold(p.junk!.gold);
+          Sound.play(Sfx.coin);
         } else if (_cleared) {
+          Sound.play(Sfx.load);
           extras.add(p.kind);
           game.extraFurniture(p.kind);
         } else {
+          Sound.play(Sfx.load);
           collected.add(p.kind);
         }
         if (!p.isJunk) _spawnClock = 0; // the next piece comes a moment later
@@ -412,6 +416,7 @@ class PuzzleController extends ChangeNotifier {
 
   /// Pops, flashes and box shakes for a clear.
   void _show(ClearResult res) {
+    if (res.removed.isNotEmpty) Sound.play(Sfx.pop);
     for (final r in res.removed) {
       pops.add(PopFx(r.tile.color, r.tile.special, r.row, r.col));
     }
@@ -511,6 +516,7 @@ class PuzzleController extends ChangeNotifier {
   /// The third piece is on the truck: pay now, then keep playing for extras.
   void _clear() {
     _cleared = true;
+    Sound.play(Sfx.win);
     final ClearReward r =
         game.stageCleared(stage, List.of(collected), timeLeft.ceil());
     reward = r.gold;
@@ -583,6 +589,7 @@ class PuzzleController extends ChangeNotifier {
     if (_phase == PuzzlePhase.ended) return;
     _phase = PuzzlePhase.ended;
     _result = result;
+    if (result != PuzzleResult.cleared) Sound.play(Sfx.fail);
     selected = null;
     hint = null;
     punchMode = false;

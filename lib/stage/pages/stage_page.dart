@@ -7,6 +7,7 @@ import '../../core/models/catalog.dart';
 import '../../core/models/stage_data.dart';
 import '../../widgets/game_ui.dart';
 import '../controllers/stage_controller.dart';
+import '../../core/services/sound.dart';
 
 /// "이사 시작!" leads here: pick a moving job, see which furniture it has,
 /// and start the 3-match game.
@@ -173,7 +174,7 @@ class _StageCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       key: ValueKey('stage-${stage.number}'),
-      onTap: onTap,
+      onTap: withClick(onTap),
       child: Container(
         decoration: BoxDecoration(
           color: unlocked ? Palette.panel : const Color(0xFFEDE3D6),

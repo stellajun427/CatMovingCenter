@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/game_scope.dart';
@@ -17,6 +16,7 @@ import '../models/puzzle_fx.dart';
 import '../widgets/board_painter.dart';
 import '../widgets/truck_strip.dart';
 import '../../painters/cat_look.dart';
+import '../../core/services/sound.dart';
 
 /// The 3-match moving job.
 class PuzzlePage extends StatefulWidget {
@@ -57,7 +57,7 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
     final loaded = c.collected.length + c.extras.length;
     if (loaded > _seenLoaded) {
       _seenLoaded = loaded;
-      HapticFeedback.mediumImpact();
+      Sound.medium();
     }
   }
 
@@ -98,7 +98,7 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
             final target = dr.abs() >= dc.abs()
                 ? (sr + dr.sign, sc)
                 : (sr, sc + dc.sign);
-            if (c.dragTo(target)) HapticFeedback.selectionClick();
+            if (c.dragTo(target)) Sound.selection();
           }
         },
         child: CustomPaint(
@@ -279,7 +279,7 @@ class _PuzzlePageState extends State<PuzzlePage> with SingleTickerProviderStateM
                   Positioned.fill(
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
-                      onTap: c.skipToResult,
+                      onTap: withClick(c.skipToResult),
                       child: Center(
                         child: _Banner(
                           text: c.result == PuzzleResult.cleared ? '이사 완료!' : '시간 초과!',
@@ -536,7 +536,7 @@ class _ItemButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: enabled || active ? onTap : null,
+      onTap: withClick(enabled || active ? onTap : null),
       child: Opacity(
         opacity: enabled || active ? 1 : 0.45,
         child: SizedBox(

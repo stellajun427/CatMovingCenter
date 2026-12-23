@@ -1,6 +1,5 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/game_scope.dart';
@@ -18,10 +17,12 @@ import '../../painters/world_painter.dart';
 import '../../widgets/bottom_nav.dart';
 import '../../widgets/furniture_panel.dart';
 import '../../widgets/game_ui.dart';
+import '../../widgets/settings_card.dart';
 import '../../widgets/shop_cards.dart';
 import '../controllers/home_controller.dart';
 import '../models/home_model.dart';
 import '../../painters/cat_look.dart';
+import '../../core/services/sound.dart';
 
 /// The cats' house: cats wander and earn gold, the 가구 tab places and
 /// upgrades furniture, and the nav bar leads to moving jobs and the cat list.
@@ -90,17 +91,17 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
 
   // Gestures: the page only forwards them to the controller.
   void _onTapUp(TapUpDetails d) {
-    if (c.tapAt(d.localPosition)) HapticFeedback.selectionClick();
+    if (c.tapAt(d.localPosition)) Sound.selection();
   }
 
   void _onDragStart(Offset p) {
     final what = c.beginDrag(p);
-    if (what == HomeDrag.cat) HapticFeedback.lightImpact();
-    if (what == HomeDrag.move) HapticFeedback.selectionClick();
+    if (what == HomeDrag.cat) Sound.light();
+    if (what == HomeDrag.move) Sound.selection();
   }
 
   void _onDragEnd() {
-    if (c.endDrag()) HapticFeedback.selectionClick();
+    if (c.endDrag()) Sound.selection();
   }
 
   @override
@@ -201,6 +202,13 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                       ),
                     ),
                   ),
+                  const SizedBox(width: 6),
+                  RoundIconButton(
+                    key: const ValueKey('settings-button'),
+                    icon: Icons.settings_rounded,
+                    size: 38,
+                    onTap: c.openSettings,
+                  ),
                 ],
               ),
             ),
@@ -293,7 +301,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                   onDragStart: (k, p) => c.panelDragStart(k, _toWorld(p)),
                   onDragUpdate: (k, p) => c.panelDragUpdate(_toWorld(p)),
                   onDragEnd: (k) {
-                    if (c.panelDragEnd()) HapticFeedback.lightImpact();
+                    if (c.panelDragEnd()) Sound.light();
                   },
                 ),
               ),
@@ -378,6 +386,10 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                 ),
               ),
             ],
+            if (c.settingsOpen) ...[
+              Positioned.fill(child: Scrim(onTap: c.closeSettings)),
+              Center(child: SettingsCard(game: _game, onClose: c.closeSettings)),
+            ],
             if (attendance != null) ...[
               const Positioned.fill(child: Scrim()),
               Center(
@@ -411,7 +423,7 @@ class _ExpandButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       key: const ValueKey('house-expand'),
-      onTap: onTap,
+      onTap: withClick(onTap),
       child: Container(
         padding: const EdgeInsets.fromLTRB(8, 5, 10, 5),
         decoration: BoxDecoration(
@@ -466,7 +478,7 @@ class _StoreButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       key: const ValueKey('store-selected'),
-      onTap: onTap,
+      onTap: withClick(onTap),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
@@ -551,7 +563,7 @@ class _CatStatCard extends StatelessWidget {
                   alignment: Alignment.centerRight,
                   child: GestureDetector(
                     key: const ValueKey('cat-stats-adopt'),
-                    onTap: onAdopt,
+                    onTap: withClick(onAdopt),
                     child: Text('입양 보내기',
                         style: gameText(12, color: Palette.pinkShadow, weight: FontWeight.w900)
                             .copyWith(decoration: TextDecoration.underline)),
@@ -934,7 +946,7 @@ class _MissionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       key: const ValueKey('mission-button'),
-      onTap: onTap,
+      onTap: withClick(onTap),
       child: Stack(
         clipBehavior: Clip.none,
         children: [

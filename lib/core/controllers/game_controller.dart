@@ -11,6 +11,7 @@ import '../models/save_data.dart';
 import '../models/stage_data.dart';
 import '../services/game_service.dart';
 import '../services/storage_service.dart';
+import '../services/sound.dart';
 
 /// The whole game's state, shared by every page: gold, furniture, cats and
 /// stage progress. It saves itself shortly after every change.
@@ -107,6 +108,7 @@ class GameController extends ChangeNotifier {
     final now = _clock();
     final loaded = await _storage.load();
     _save = loaded ?? SaveData.fresh(dayKey(now));
+    _applySettings();
     _service.ensureSkills(_save);
     _service.openNextHouse(_save);
     _rooms = _buildRooms(_save);
@@ -414,6 +416,37 @@ class GameController extends ChangeNotifier {
   /// A piece moved after the stage was cleared: kept right away.
   void extraFurniture(FurnitureKind kind) {
     _service.extraFurniture(_save, kind);
+    _changed(saveNow: true);
+  }
+
+  // ------------------------------------------------------------ settings
+
+  bool get soundOn => _save.soundOn;
+  double get soundVolume => _save.soundVolume;
+  bool get vibrationOn => _save.vibrationOn;
+
+  void _applySettings() {
+    Sound.on = _save.soundOn;
+    Sound.volume = _save.soundVolume;
+    Sound.vibrate = _save.vibrationOn;
+  }
+
+  void setSoundOn(bool on) {
+    _save.soundOn = on;
+    _applySettings();
+    _changed(saveNow: true);
+  }
+
+  /// Called while the slider moves; saved once it is let go.
+  void setSoundVolume(double v, {bool save = false}) {
+    _save.soundVolume = v.clamp(0.0, 1.0);
+    _applySettings();
+    _changed(saveNow: save);
+  }
+
+  void setVibrationOn(bool on) {
+    _save.vibrationOn = on;
+    _applySettings();
     _changed(saveNow: true);
   }
 

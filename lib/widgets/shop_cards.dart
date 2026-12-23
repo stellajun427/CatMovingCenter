@@ -6,6 +6,7 @@ import '../core/models/economy.dart';
 import '../core/models/save_data.dart';
 import 'game_ui.dart';
 import '../painters/cat_look.dart';
+import '../core/services/sound.dart';
 
 /// The shop: diamond packs and gold for diamonds.
 class ShopCard extends StatelessWidget {
@@ -126,7 +127,7 @@ class _Tile extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: onTap,
+      onTap: withClick(onTap),
       child: Container(
         decoration: BoxDecoration(
           color: color,
@@ -368,7 +369,7 @@ class NextCatPill extends StatelessWidget {
           const SizedBox(width: 6),
           GestureDetector(
             key: const ValueKey('call-now'),
-            onTap: onCall,
+            onTap: withClick(onCall),
             child: Opacity(
               opacity: cost == null ? 0.45 : 1,
               child: Container(

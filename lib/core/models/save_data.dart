@@ -193,6 +193,11 @@ class SaveData {
   List<Mission> missions = [];
   bool missionBonusClaimed = false;
 
+  /// Settings: 효과음 on/off and how loud (0-1), 진동 on/off.
+  bool soundOn = true;
+  double soundVolume = 0.8;
+  bool vibrationOn = true;
+
   /// A new game: a rug and a cushion set out, and one cheese tabby at home.
   factory SaveData.fresh(String today) {
     final s = SaveData();
@@ -253,6 +258,9 @@ class SaveData {
         'missionDay': missionDay,
         'missions': [for (final m in missions) m.toJson()],
         'missionBonusClaimed': missionBonusClaimed,
+        'soundOn': soundOn,
+        'soundVolume': soundVolume,
+        'vibrationOn': vibrationOn,
         'offers': {
           for (final e in offers.entries)
             '${e.key}': [for (final k in e.value) k.name],
@@ -332,6 +340,9 @@ class SaveData {
         ?Mission.fromJson((m as Map).cast<String, Object?>()),
     ];
     s.missionBonusClaimed = j['missionBonusClaimed'] as bool? ?? false;
+    s.soundOn = j['soundOn'] as bool? ?? true;
+    s.soundVolume = ((j['soundVolume'] as num?)?.toDouble() ?? 0.8).clamp(0.0, 1.0);
+    s.vibrationOn = j['vibrationOn'] as bool? ?? true;
     // Never more cats in a house than fit, and only in houses that exist.
     final inHouse = <int, int>{};
     for (final c in s.cats) {

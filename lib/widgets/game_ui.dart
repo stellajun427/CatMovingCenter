@@ -6,6 +6,7 @@ import '../game/cat.dart';
 import '../game/furniture.dart';
 import '../painters/cat_art.dart';
 import '../painters/furniture_art.dart';
+import '../core/services/sound.dart';
 
 /// Gold the player has, with how much the cats bring in per minute.
 class GoldPill extends StatelessWidget {
@@ -172,7 +173,7 @@ class DiamondPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: onTap,
+      onTap: withClick(onTap),
       child: Container(
         padding: const EdgeInsets.fromLTRB(6, 5, 8, 5),
         decoration: _pillDecoration,
@@ -316,7 +317,7 @@ class PopCard extends StatelessWidget {
               child: GestureDetector(
                 key: closeKey,
                 behavior: HitTestBehavior.opaque,
-                onTap: onClose,
+                onTap: withClick(onClose),
                 child: Container(
                   width: 32,
                   height: 32,
@@ -362,7 +363,7 @@ class PillButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: enabled ? onTap : null,
+      onTap: withClick(enabled ? onTap : null),
       child: Opacity(
         opacity: enabled ? 1 : 0.45,
         child: Container(
@@ -439,7 +440,7 @@ class RoundIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: onTap,
+      onTap: withClick(onTap),
       child: Container(
         width: size,
         height: size,
