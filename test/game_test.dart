@@ -95,20 +95,28 @@ void main() {
       expect(cat.pos.dx, closeTo(1, 0.6));
     });
 
-    test('springs a little when picked up, then settles at full size', () {
+    test('no wobble: full size when picked up, and the tilt never overshoots', () {
       final room = Room.sample();
       final cat = Cat(random: math.Random(4));
       cat.update(1 / 60, geo, room);
-      expect(cat.grabScale, 1);
       cat.pickUp(cat.anchor);
-      expect(cat.grabScale, lessThan(1));
-      var peak = 0.0;
-      for (var i = 0; i < 30; i++) {
+      var at = cat.anchor;
+      for (var i = 0; i < 20; i++) {
+        at = at + const Offset(12, 0); // drag right
+        cat.dragTo(at);
         cat.update(1 / 60, geo, room);
-        peak = math.max(peak, cat.grabScale);
+        expect(cat.grabScale, 1);
       }
-      expect(peak, greaterThan(1));
-      expect(cat.grabScale, 1);
+      final tilted = cat.swing;
+      expect(tilted, lessThan(0));
+      // Finger stops: the tilt eases back to 0 without swinging past it.
+      for (var i = 0; i < 90; i++) {
+        cat.dragTo(at);
+        cat.update(1 / 60, geo, room);
+        expect(cat.swing, lessThanOrEqualTo(0.0001));
+        expect(cat.swing, greaterThanOrEqualTo(tilted - 0.0001));
+      }
+      expect(cat.swing.abs(), lessThan(0.01));
     });
 
     test('lands on furniture when dropped onto it', () {

@@ -174,7 +174,6 @@ class CatArt {
         break;
       case CatPose.land:
         _ground(canvas);
-        canvas.scale(1 + squash * 0.22, 1 - squash * 0.25);
         if (facing < 0) canvas.scale(-1, 1);
         _stand(canvas, face, 0, time, false);
         break;
@@ -265,7 +264,7 @@ class CatArt {
   static void _stand(Canvas c, CatFace face, double phase, double time,
       bool jumping,
       {bool walking = false}) {
-    final bob = walking ? -math.sin(phase * 2).abs() * 2.2 : math.sin(time * 2) * 0.8;
+    final bob = walking ? 0.0 : math.sin(time * 2) * 0.8;
     final sway = math.sin(time * 2.6) * 6;
     double lift(double k) => walking ? math.max(0, math.sin(phase + k)) * 5 : 0;
     double swingX(double k) => walking ? math.sin(phase + k) * 0.35 : 0;

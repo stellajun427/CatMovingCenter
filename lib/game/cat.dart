@@ -88,7 +88,6 @@ class Cat {
   // Held state.
   Offset heldAt = Offset.zero; // finger (scruff) position
   double swing = 0; // radians
-  double _swingVel = 0;
   double _lastHeldX = 0;
 
   // Fun extras.
@@ -169,12 +168,8 @@ class Cat {
     return CatFace.normal;
   }
 
-  /// A quick springy grow when the cat is first picked up (1 = normal size).
-  double get grabScale {
-    if (mode != CatMode.held || _modeTime >= 0.35) return 1;
-    final t = _modeTime / 0.35;
-    return 1 - 0.14 * math.cos(t * math.pi * 2.5) * (1 - t);
-  }
+  /// Size while picked up. It stays at full size: no springy wobble.
+  double get grabScale => 1;
 
   /// Landing squash 0..1.
   double get squash {
@@ -232,7 +227,6 @@ class Cat {
     heldAt = finger;
     _lastHeldX = finger.dx;
     swing = 0;
-    _swingVel = 0;
     hop = 0;
     _hopTime = 0;
     _setMode(CatMode.held);
@@ -408,8 +402,8 @@ class Cat {
         final vx = dt > 0 ? (heldAt.dx - _lastHeldX) / dt : 0.0;
         _lastHeldX = heldAt.dx;
         final targetSwing = (-vx / 900).clamp(-0.7, 0.7);
-        _swingVel += ((targetSwing - swing) * 60 - _swingVel * 7) * dt;
-        swing += _swingVel * dt;
+        // Ease toward the tilt with no spring, so the cat doesn't wobble.
+        swing += (targetSwing * 0.5 - swing) * (1 - math.pow(0.0005, dt).toDouble());
         anchor = heldAt;
         if (vx.abs() > 40) facing = vx > 0 ? 1 : -1;
         break;
