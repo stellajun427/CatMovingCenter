@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
@@ -45,6 +46,8 @@ class GameController extends ChangeNotifier {
 
   /// Gold earned while the app was closed, not yet shown.
   int _offlineGold = 0;
+  double _offlineSeconds = 0; // time away that paid out, at most 8 hours
+  bool _offlineCapped = false; // away longer than the 8-hour limit
 
   /// Coins each cat brought in at the last payout (cat id -> coins).
   Map<int, int> lastPayout = const {};
@@ -76,6 +79,12 @@ class GameController extends ChangeNotifier {
   List<OwnedCat> get storedCats => _save.storedCats;
   OwnedCat? get nextArrival => _arrivals.firstOrNull;
   int get offlineGold => _offlineGold;
+
+  /// Gold the cats made while the game was closed, still to be shown, or
+  /// null when there is nothing to show.
+  OfflineReport? get offlineReport => _offlineGold > 0
+      ? OfflineReport(_offlineGold, _offlineSeconds, _offlineCapped)
+      : null;
   int get diamonds => _save.diamonds;
   int get punches => _save.punches;
 
@@ -116,7 +125,7 @@ class GameController extends ChangeNotifier {
     // and luck count only furniture that is really there.
     _syncPlaced();
     if (loaded != null) {
-      _offlineGold = _service.earnOffline(_save, now.millisecondsSinceEpoch);
+      _collectOffline(now);
     }
     _save.lastSeenMillis = now.millisecondsSinceEpoch;
     _checkVisit(now);
@@ -134,7 +143,7 @@ class GameController extends ChangeNotifier {
   void resumed() {
     if (!_ready) return;
     final now = _clock();
-    _offlineGold += _service.earnOffline(_save, now.millisecondsSinceEpoch);
+    _collectOffline(now);
     _checkVisit(now);
     _checkUpgrade();
     _changed(saveNow: true);
@@ -184,7 +193,7 @@ class GameController extends ChangeNotifier {
     if (seconds == null && gap > 30) {
       // The app was asleep in the background and this timer fired late:
       // pay the time away as offline gold instead of one small payout.
-      _offlineGold += _service.earnOffline(_save, now.millisecondsSinceEpoch);
+      _collectOffline(now);
       _checkVisit(now);
       _checkUpgrade();
       _changed(saveNow: true);
@@ -208,15 +217,23 @@ class GameController extends ChangeNotifier {
 
   void offlineGoldShown() {
     _offlineGold = 0;
+    _offlineSeconds = 0;
+    _offlineCapped = false;
     notifyListeners();
   }
 
-  /// Hands over the offline gold still to be announced, without notifying
-  /// (safe to call while widgets are being built).
-  int takeOfflineGold() {
-    final g = _offlineGold;
-    _offlineGold = 0;
-    return g;
+  /// Pays the time away (at most [Economy.offlineCapHours]) and keeps how
+  /// long it was, for the card shown when the game opens.
+  void _collectOffline(DateTime now) {
+    final nowMs = now.millisecondsSinceEpoch;
+    final last = _save.lastSeenMillis;
+    final gold = _service.earnOffline(_save, nowMs);
+    if (gold <= 0) return;
+    final away = (nowMs - last) / 1000.0;
+    final cap = Economy.offlineCapHours * 3600.0;
+    _offlineGold += gold;
+    _offlineSeconds = math.min(cap, _offlineSeconds + math.min(away, cap));
+    if (away > cap || _offlineSeconds >= cap) _offlineCapped = true;
   }
 
   // ------------------------------------------------------------ furniture
@@ -510,4 +527,14 @@ class GameController extends ChangeNotifier {
     _saveTimer?.cancel();
     super.dispose();
   }
+}
+
+/// What the cats made while the game was closed.
+class OfflineReport {
+  const OfflineReport(this.gold, this.seconds, this.capped);
+  final int gold;
+  final double seconds;
+
+  /// Away longer than the limit: only the limit's worth was paid.
+  final bool capped;
 }

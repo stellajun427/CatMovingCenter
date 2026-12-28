@@ -29,7 +29,9 @@ void main() {
   /// Closes the attendance and "a new cat came" cards.
   Future<void> closeWelcome(WidgetTester tester) async {
     for (var i = 0; i < 6; i++) {
-      final key = find.byKey(const ValueKey('attendance-ok')).evaluate().isNotEmpty
+      final key = find.byKey(const ValueKey('offline-ok')).evaluate().isNotEmpty
+          ? 'offline-ok'
+          : find.byKey(const ValueKey('attendance-ok')).evaluate().isNotEmpty
           ? 'attendance-ok'
           : (find.byKey(const ValueKey('arrival-ok')).evaluate().isNotEmpty ? 'arrival-ok' : null);
       if (key == null) return;
@@ -455,5 +457,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(played, isEmpty);
     game.setSoundOn(true);
+  });
+
+  testWidgets('opening the game shows what the cats made while away, before anything else', (tester) async {
+    phone(tester);
+    var now = DateTime(2026, 12, 28, 9);
+    final game = GameController(runTimers: false, storage: StorageService.memory(), clock: () => now);
+    await tester.runAsync(game.initialize);
+    now = now.add(const Duration(hours: 11));
+    game.resumed();
+    expect(game.offlineReport!.capped, isTrue);
+    await tester.pumpWidget(CatMovingApp(animate: false, game: game));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('title-tap')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('offline-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('attendance-ok')), findsNothing);
+    expect(find.textContaining('8시간'), findsWidgets);
+    expect(find.text('+${game.offlineReport!.gold}'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('offline-ok')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('offline-card')), findsNothing);
+    expect(game.offlineReport, isNull);
   });
 }

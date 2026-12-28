@@ -144,8 +144,11 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         final selected = c.selectedItem;
         final statCat = c.statCat;
         final detail = c.detail;
-        final attendance = c.hasOverlay ? null : _game.attendance;
-        final arrival = c.hasOverlay || attendance != null ? null : _game.nextArrival;
+        // What the cats made while the game was closed comes first.
+        final offline = c.hasOverlay ? null : _game.offlineReport;
+        final attendance = c.hasOverlay || offline != null ? null : _game.attendance;
+        final arrival =
+            c.hasOverlay || offline != null || attendance != null ? null : _game.nextArrival;
         final adoptCat = c.adoptCat;
 
         return Stack(
@@ -389,6 +392,15 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
             if (c.settingsOpen) ...[
               Positioned.fill(child: Scrim(onTap: c.closeSettings)),
               Center(child: SettingsCard(game: _game, onClose: c.closeSettings)),
+            ],
+            if (offline != null) ...[
+              const Positioned.fill(child: Scrim()),
+              Center(
+                child: _OfflineCard(report: offline, onOk: () {
+                  Sound.play(Sfx.coin);
+                  _game.offlineGoldShown();
+                }),
+              ),
             ],
             if (attendance != null) ...[
               const Positioned.fill(child: Scrim()),
@@ -834,6 +846,70 @@ class _CopiesGauge extends StatelessWidget {
             style: gameText(13.5,
                 weight: FontWeight.w900, color: full ? Palette.mintShadow : Palette.text)),
       ],
+    );
+  }
+}
+
+/// How much the cats made while the game was closed (at most 8 hours).
+class _OfflineCard extends StatelessWidget {
+  const _OfflineCard({required this.report, required this.onOk});
+  final OfflineReport report;
+  final VoidCallback onOk;
+
+  static String awayText(double seconds) {
+    final minutes = (seconds / 60).floor();
+    final h = minutes ~/ 60;
+    final m = minutes % 60;
+    if (h == 0) return '${m < 1 ? 1 : m}분';
+    return m == 0 ? '$h시간' : '$h시간 $m분';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopCard(
+      key: const ValueKey('offline-card'),
+      width: 300,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('다녀오셨어요!', style: gameText(19, weight: FontWeight.w900)),
+          const SizedBox(height: 6),
+          Text(
+            '집을 비운 ${awayText(report.seconds)} 동안\n고양이들이 골드를 모았어요',
+            textAlign: TextAlign.center,
+            style: gameText(13.5, color: Palette.textSoft),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CoinIcon(size: 30),
+              const SizedBox(width: 8),
+              Text('+${report.gold}',
+                  key: const ValueKey('offline-gold'),
+                  style: gameText(30, weight: FontWeight.w900)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            report.capped
+                ? '${Economy.offlineCapHours}시간이 넘어서 ${Economy.offlineCapHours}시간치까지만 모았어요'
+                : '최대 ${Economy.offlineCapHours}시간까지 모을 수 있어요',
+            key: const ValueKey('offline-cap'),
+            textAlign: TextAlign.center,
+            style: gameText(12, color: report.capped ? Palette.pinkShadow : Palette.textSoft),
+          ),
+          const SizedBox(height: 14),
+          PillButton(
+            key: const ValueKey('offline-ok'),
+            label: '받기',
+            icon: Icons.check_rounded,
+            color: Palette.yellow,
+            big: true,
+            onTap: onOk,
+          ),
+        ],
+      ),
     );
   }
 }

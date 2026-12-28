@@ -28,11 +28,6 @@ class HomeController extends ChangeNotifier {
     _seenPayout = game.payoutSerial;
     game.addListener(_onGame);
     _syncCats();
-    _announceOffline(game.takeOfflineGold());
-  }
-
-  void _announceOffline(int gold) {
-    if (gold > 0) _showToast('집을 비운 동안 고양이들이 $gold 골드를 모았어요');
   }
 
   final GameController game;
@@ -90,7 +85,6 @@ class HomeController extends ChangeNotifier {
       _seenPayout = game.payoutSerial;
       _showCoins(game.lastPayout);
     }
-    _announceOffline(game.takeOfflineGold());
     final done = game.takeFinishedUpgrade();
     if (done != null) {
       _showToast('${FurnitureInfo.of(done).name} ${game.level(done)}성 강화 완료!');

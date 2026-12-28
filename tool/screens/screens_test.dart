@@ -172,7 +172,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('title-tap')));
     await tester.pumpAndSettle();
-    for (final key in ['attendance-ok', 'arrival-ok']) {
+    for (final key in ['offline-ok', 'attendance-ok', 'arrival-ok']) {
       if (find.byKey(ValueKey(key)).evaluate().isNotEmpty) {
         await tester.tap(find.byKey(ValueKey(key)));
         await tester.pumpAndSettle();
@@ -217,7 +217,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('title-tap')));
     await tester.pumpAndSettle();
-    for (final key in ['attendance-ok', 'arrival-ok']) {
+    for (final key in ['offline-ok', 'attendance-ok', 'arrival-ok']) {
       if (find.byKey(ValueKey(key)).evaluate().isNotEmpty) {
         await tester.tap(find.byKey(ValueKey(key)));
         await tester.pumpAndSettle();
@@ -326,12 +326,16 @@ void main() {
       Mission(MissionKind.punch, progress: 1, claimed: true),
     ];
     game.showHouse(0);
+    // Pretend the game was closed for 11 hours: the card shows 8 hours' pay.
+    s.lastSeenMillis = DateTime.now().millisecondsSinceEpoch - 11 * 3600 * 1000;
+    game.resumed();
 
     await tester.pumpWidget(CatMovingApp(animate: false, game: game));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('title-tap')));
     await tester.pumpAndSettle();
-    for (final key in ['attendance-ok', 'arrival-ok']) {
+    await shot(tester, '32_offline');
+    for (final key in ['offline-ok', 'attendance-ok', 'arrival-ok']) {
       if (find.byKey(ValueKey(key)).evaluate().isNotEmpty) {
         await tester.tap(find.byKey(ValueKey(key)));
         await tester.pumpAndSettle();
