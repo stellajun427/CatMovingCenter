@@ -232,8 +232,9 @@ class GameController extends ChangeNotifier {
     final away = (nowMs - last) / 1000.0;
     final cap = Economy.offlineCapHours * 3600.0;
     _offlineGold += gold;
-    _offlineSeconds = math.min(cap, _offlineSeconds + math.min(away, cap));
-    if (away > cap || _offlineSeconds >= cap) _offlineCapped = true;
+    final total = _offlineSeconds + math.min(away, cap);
+    if (away > cap || total > cap) _offlineCapped = true;
+    _offlineSeconds = math.min(cap, total);
   }
 
   // ------------------------------------------------------------ furniture
