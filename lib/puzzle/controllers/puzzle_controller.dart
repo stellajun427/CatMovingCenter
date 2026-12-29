@@ -25,7 +25,7 @@ class PuzzleController extends ChangeNotifier {
   })  : _service = PuzzleService(random: random),
         _rng = random ?? math.Random() {
     final layout = stage.layout;
-    board = _service.generate(layout.cols, layout.rows, stage.colors, cut: layout.cut);
+    board = _service.generate(layout.cols, layout.rows, stage.colors, holes: layout.holes);
     _service.placeCages(board, layout.cages, stage.colors);
     skills = game.skillBonus;
     timeLeft = (stage.seconds + skills.seconds).toDouble();

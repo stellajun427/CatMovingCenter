@@ -73,17 +73,19 @@ typedef Cell = (int, int); // (row, col)
 /// The match-3 board: a grid of blocks with furniture pieces mixed in.
 /// Row 0 is the top.
 ///
-/// A stage can cut a few cells off the top of some columns ([cut]): those
-/// cells are holes that never hold a block or furniture. Every column still
-/// reaches the bottom.
+/// A stage can cut a few cells out of the board ([holes]): those cells
+/// never hold a block or furniture. Easy stages have them at the top; harder
+/// ones in the middle or lower down. Blocks fall past a hole into the cells
+/// below it, and the bottom two rows never have holes.
 ///
 /// Boxes are cages fixed to a cell ([cage] = hits left). The block inside
 /// is a normal block that can't be swapped; blocks fall through a cage, so
 /// when room opens below, the caged block drops out and the one above
 /// drops in.
 class Board {
-  Board(this.cols, this.rows, {List<int>? cut})
-      : cut = List.unmodifiable(cut ?? List.filled(cols, 0)),
+  Board(this.cols, this.rows, {Set<Cell>? holes})
+      : holes = Set.unmodifiable(holes ?? const <Cell>{}),
+        _hole = List.generate(cols * rows, (i) => holes?.contains((i ~/ cols, i % cols)) ?? false),
         _tiles = List.filled(cols * rows, null),
         _pieceAt = List.filled(cols * rows, null),
         _cage = List.filled(cols * rows, 0);
@@ -91,8 +93,9 @@ class Board {
   final int cols;
   final int rows;
 
-  /// Holes cut off the top of each column.
-  final List<int> cut;
+  /// Cells cut out of the board.
+  final Set<Cell> holes;
+  final List<bool> _hole;
   final List<Tile?> _tiles;
   final List<Piece?> _pieceAt;
   final List<int> _cage;
@@ -106,10 +109,18 @@ class Board {
   bool inside(int r, int c) => r >= 0 && c >= 0 && r < rows && c < cols;
 
   /// A cell cut out of the board.
-  bool isHole(int r, int c) => inside(r, c) && r < cut[c];
+  bool isHole(int r, int c) => inside(r, c) && _hole[r * cols + c];
+
+  /// A column with no hole anywhere: furniture comes down only through these.
+  bool clearColumn(int c) {
+    for (var r = 0; r < rows; r++) {
+      if (_hole[r * cols + c]) return false;
+    }
+    return true;
+  }
 
   /// A cell that can hold a block or furniture.
-  bool usable(int r, int c) => inside(r, c) && r >= cut[c];
+  bool usable(int r, int c) => inside(r, c) && !_hole[r * cols + c];
 
   Tile? tile(int r, int c) => inside(r, c) ? _tiles[r * cols + c] : null;
   Piece? piece(int r, int c) => inside(r, c) ? _pieceAt[r * cols + c] : null;
@@ -158,7 +169,7 @@ class Board {
 
   /// A deep copy (for trying moves out).
   Board copy() {
-    final b = Board(cols, rows, cut: cut)..nextId = nextId;
+    final b = Board(cols, rows, holes: holes)..nextId = nextId;
     for (var i = 0; i < _tiles.length; i++) {
       final t = _tiles[i];
       if (t != null) b._tiles[i] = Tile(t.id, t.color, t.special);

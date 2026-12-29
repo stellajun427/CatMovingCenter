@@ -156,23 +156,37 @@ void main() {
   });
 
   group('stage boards', () {
-    test('holes only at the top of columns, never in the bottom rows', () {
+    test('holes at the top early on, then in the middle and lower down', () {
       for (final st in StageDef.all) {
         final l = st.layout;
+        final n = st.number;
         expect(l.cols, anyOf(7, 8));
         expect(l.rows, anyOf(8, 9, 10));
-        if (st.number <= 2) expect(l.cut.every((x) => x == 0), isTrue);
-        for (final x in l.cut) {
-          expect(x, lessThanOrEqualTo(3), reason: 'stage ${st.number}');
+        if (n <= 2) expect(l.holes, isEmpty);
+        for (final (r, c) in l.holes) {
+          // Never in the bottom two rows.
+          expect(r, lessThan(l.rows - 2), reason: 'stage $n');
+          if (n <= 12) {
+            // Stages 1-12: holes only at the top of a column.
+            expect(r, lessThanOrEqualTo(2), reason: 'stage $n');
+            for (var up = 0; up < r; up++) {
+              expect(l.holes.contains((up, c)), isTrue, reason: 'stage $n');
+            }
+          } else if (n <= 18) {
+            expect(r, inInclusiveRange(3, 5), reason: 'stage $n: middle');
+          } else {
+            expect(r, inInclusiveRange(5, 7), reason: 'stage $n: lower down');
+          }
         }
-        // A 3-wide gap at the top for the biggest furniture.
+        if (n >= 13) expect(l.holes, isNotEmpty, reason: 'stage $n');
+        // 3 hole-free columns side by side for the biggest furniture.
         var window = false;
-        for (var c = 0; c + 3 <= l.cut.length; c++) {
-          if (l.cut.sublist(c, c + 3).every((x) => x == 0)) window = true;
+        for (var c = 0; c + 3 <= l.cols; c++) {
+          if (l.clearColumn(c) && l.clearColumn(c + 1) && l.clearColumn(c + 2)) window = true;
         }
-        expect(window, isTrue, reason: 'stage ${st.number}');
+        expect(window, isTrue, reason: 'stage $n');
         for (final (r, c, hp) in l.cages) {
-          expect(r, greaterThanOrEqualTo(l.cut[c]), reason: 'stage ${st.number}: box in a hole');
+          expect(l.holes.contains((r, c)), isFalse, reason: 'stage $n: box in a hole');
           expect(r, lessThan(l.rows - 2), reason: 'stage ${st.number}');
           expect(hp, anyOf(1, 2));
         }
@@ -197,7 +211,7 @@ void main() {
         final z = PuzzleController(game: game, stage: st, random: math.Random(99));
         expect(a.board.cages.toList(), z.board.cages.toList(), reason: 'stage ${st.number}');
         expect(a.board.cages.toList(), st.layout.cages, reason: 'stage ${st.number}');
-        expect(a.board.cut, st.layout.cut);
+        expect(a.board.holes, st.layout.holes);
         for (var r = 0; r < a.board.rows; r++) {
           for (var c = 0; c < a.board.cols; c++) {
             expect(a.board.tile(r, c) == null, a.board.isHole(r, c), reason: 'stage ${st.number} $r,$c');
@@ -214,7 +228,7 @@ void main() {
           for (final k in kinds) (k, null),
           for (final j in Junk.values) (FurnitureKind.plant, j),
         ]) {
-          final b = svc.generate(st.layout.cols, st.layout.rows, st.colors, cut: st.layout.cut);
+          final b = svc.generate(st.layout.cols, st.layout.rows, st.colors, holes: st.layout.holes);
           svc.placeCages(b, st.layout.cages, st.colors);
           final spawned = svc.spawnPiece(b, kind, junk: junk);
           expect(spawned, isNotNull, reason: 'stage ${st.number} $kind $junk');
@@ -233,6 +247,38 @@ void main() {
             svc.refill(b, st.colors);
           }
           expect(svc.collectable(b), contains(p), reason: 'stage ${st.number} $kind $junk');
+        }
+      }
+    });
+
+    test('blocks fall past a hole in the middle and fill the cells under it', () {
+      for (final st in StageDef.all.where((s) => s.number >= 13)) {
+        final svc = PuzzleService(random: math.Random(st.number));
+        final b = svc.generate(st.layout.cols, st.layout.rows, st.colors, holes: st.layout.holes);
+        for (final c in {for (final (_, c) in st.layout.holes) c}) {
+          final rows = [for (final (r, x) in st.layout.holes) if (x == c) r];
+          final top = rows.reduce(math.min);
+          final low = rows.reduce(math.max);
+          // Empty the column under its holes; the block over the top hole
+          // has to drop past them.
+          final over = b.tile(top - 1, c);
+          for (var r = low + 1; r < b.rows; r++) {
+            b.setTile(r, c, null);
+          }
+          svc.gravity(b);
+          if (over != null) {
+            var found = false;
+            for (var r = low + 1; r < b.rows; r++) {
+              if (b.tile(r, c)?.id == over.id) found = true;
+            }
+            expect(found, isTrue, reason: 'stage ${st.number} col $c: block stuck over the hole');
+          }
+          svc.refill(b, st.colors);
+        }
+        for (var r = 0; r < b.rows; r++) {
+          for (var c = 0; c < b.cols; c++) {
+            expect(b.tile(r, c) == null, b.isHole(r, c), reason: 'stage ${st.number} $r,$c');
+          }
         }
       }
     });

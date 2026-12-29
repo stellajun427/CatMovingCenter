@@ -68,9 +68,9 @@ class PuzzleService {
   // ---------------------------------------------------------------- setup
 
   /// A full board of blocks with no ready-made matches and at least one move.
-  /// [cut] cuts holes off the top of columns (see [Board.cut]).
-  Board generate(int cols, int rows, int colors, {List<int>? cut}) {
-    final b = Board(cols, rows, cut: cut);
+  /// [holes] are cells cut out of the board (see [Board.holes]).
+  Board generate(int cols, int rows, int colors, {Set<Cell>? holes}) {
+    final b = Board(cols, rows, holes: holes);
     for (var tries = 0; tries < 50; tries++) {
       for (var r = 0; r < rows; r++) {
         for (var c = 0; c < cols; c++) {
@@ -412,10 +412,16 @@ class PuzzleService {
       for (var r = b.rows - 2; r >= 0; r--) {
         for (var c = 0; c < b.cols; c++) {
           final t = b.tile(r, c);
-          if (t != null && b.isEmpty(r + 1, c)) {
-            b.setTile(r + 1, c, t);
+          if (t == null) continue;
+          // Blocks fall past holes into the first cell under them.
+          var to = r + 1;
+          while (b.isHole(to, c)) {
+            to++;
+          }
+          if (b.isEmpty(to, c)) {
+            b.setTile(to, c, t);
             b.setTile(r, c, null);
-            fell[t.id] = (fell[t.id] ?? 0) + 1;
+            fell[t.id] = (fell[t.id] ?? 0) + (to - r);
             moved = true;
           }
         }
@@ -428,7 +434,7 @@ class PuzzleService {
         var empty = 0;
         var blocked = false;
         for (var c = p.col; c < p.col + p.w; c++) {
-          if (b.piece(below, c) != null) blocked = true;
+          if (b.piece(below, c) != null || b.isHole(below, c)) blocked = true;
           if (b.isEmpty(below, c)) empty++;
         }
         if (blocked || empty < dropNeed(p)) continue;
@@ -448,17 +454,18 @@ class PuzzleService {
     return fell;
   }
 
-  /// Fills empty cells reachable from the top with new blocks. In a column
-  /// with holes on top, new blocks come in at the first cell under them.
+  /// Fills empty cells reachable from the top with new blocks. New blocks
+  /// pass over holes, so cells under a hole fill up too.
   List<Spawned> refill(Board b, int colors) {
     final out = <Spawned>[];
     for (var c = 0; c < b.cols; c++) {
-      final top = b.cut[c];
-      var k = top;
-      while (k < b.rows && b.isEmpty(k, c)) {
+      final empty = <int>[];
+      var k = 0;
+      while (k < b.rows && (b.isHole(k, c) || b.isEmpty(k, c))) {
+        if (!b.isHole(k, c)) empty.add(k);
         k++;
       }
-      for (var r = top; r < k; r++) {
+      for (final r in empty) {
         final t = b.newTile(rng.nextInt(colors));
         b.setTile(r, c, t);
         out.add(Spawned(t, r, c, (r - k).toDouble()));
@@ -491,10 +498,13 @@ class PuzzleService {
     final info = FurnitureInfo.of(kind);
     final pw = junk?.w ?? info.pw;
     final ph = junk?.h ?? info.ph;
+    // Furniture comes down only in columns with no hole anywhere, so a hole
+    // in the middle of the board never stops a piece on its way down.
     bool clear(int c, int rows) {
-      for (var r = 0; r < rows && r < b.rows; r++) {
-        for (var x = c; x < c + pw; x++) {
-          if (b.piece(r, x) != null || b.isHole(r, x)) return false;
+      for (var x = c; x < c + pw; x++) {
+        if (!b.clearColumn(x)) return false;
+        for (var r = 0; r < rows && r < b.rows; r++) {
+          if (b.piece(r, x) != null) return false;
         }
       }
       return true;

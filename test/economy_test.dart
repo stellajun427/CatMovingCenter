@@ -101,7 +101,7 @@ void main() {
 
   test('boxes start at stage 7 or where the top has holes; 2-hit boxes only in stages 16-24', () {
     for (final st in StageDef.all) {
-      final holes = st.layout.cut.any((c) => c > 0);
+      final holes = st.layout.holes.isNotEmpty;
       expect(st.boxes > 0, st.number >= 7 || holes, reason: 'stage ${st.number}');
       expect(st.toughBoxes > 0, st.number >= 16, reason: 'stage ${st.number}');
     }
